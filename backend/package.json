@@ -1,0 +1,25 @@
+{
+  "name": "diannao-diy-backend",
+  "version": "1.0.0",
+  "description": "电脑DIY装配选配系统后端服务",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "nodemon index.js",
+    "build-admin": "cd admin && npm run build",
+    "start-with-admin": "npm run build-admin && node index.js",
+    "dev-with-admin": "cd admin && npm run dev"
+  },
+  "dependencies": {
+    "bcrypt": "^6.0.0",
+    "body-parser": "^1.20.2",
+    "cors": "^2.8.5",
+    "express": "^4.18.2",
+    "jsonwebtoken": "^9.0.2",
+    "mysql2": "^3.6.5"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  }
+}
