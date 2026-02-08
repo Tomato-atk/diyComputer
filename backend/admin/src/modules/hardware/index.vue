@@ -134,9 +134,6 @@ import Sidebar from '../../components/Sidebar.vue'
 import TopNav from '../../components/common/TopNav.vue'
 import ApiService from '../../services/ApiService.js'
 
-// 当前用户
-const adminUser = ref({ username: '' })
-
 // 硬件分类数据（从API获取）
 const categories = ref([])
 
@@ -146,8 +143,6 @@ const hardwares = ref([])
 // 加载状态
 const loading = ref(false)
 const error = ref('')
-
-
 
 // 从API获取硬件分类数据
 const fetchCategories = async () => {
@@ -348,21 +343,8 @@ const handleCurrentChange = (current) => {
   currentPage.value = current
 }
 
-// 从本地存储获取管理员用户信息
-const getAdminUserFromLocalStorage = () => {
-  try {
-    const adminUserStr = localStorage.getItem('adminUser')
-    if (adminUserStr) {
-      adminUser.value = JSON.parse(adminUserStr)
-    }
-  } catch (error) {
-    console.error('从本地存储获取管理员用户信息失败:', error)
-  }
-}
-
 // 页面加载时获取数据
 onMounted(() => {
-  getAdminUserFromLocalStorage()
   fetchCategories()
   fetchHardwares()
 })

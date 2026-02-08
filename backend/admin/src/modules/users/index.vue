@@ -25,12 +25,7 @@
 
       <!-- 错误信息显示 -->
       <div v-if="error" class="error-message">
-        <el-alert
-          :title="error"
-          type="error"
-          show-icon
-          :closable="false"
-        >
+        <el-alert :title="error" type="error" show-icon :closable="false">
           <template #default>
             <el-button type="primary" size="small" @click="fetchUsers">重试</el-button>
             <el-button size="small" @click="error = ''">关闭</el-button>
@@ -64,22 +59,13 @@
 
       <!-- 分页 -->
       <div class="pagination">
-        <el-pagination
-          layout="total, sizes, prev, pager, next, jumper"
-          :total="users.length"
-          :page-size="pageSize"
-          :current-page="currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        ></el-pagination>
+        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="users.length" :page-size="pageSize"
+          :current-page="currentPage" @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"></el-pagination>
       </div>
 
       <!-- 用户详情对话框 -->
-      <el-dialog
-        v-model="userDetailVisible"
-        title="用户详情"
-        width="500px"
-      >
+      <el-dialog v-model="userDetailVisible" title="用户详情" width="500px">
         <div v-if="selectedUser" class="user-detail">
           <div class="detail-item">
             <span class="detail-label">用户ID:</span>
@@ -125,13 +111,8 @@ import Sidebar from '../../components/Sidebar.vue'
 import TopNav from '../../components/common/TopNav.vue'
 import ApiService from '../../services/ApiService.js'
 
-// 当前用户
-const adminUser = ref({ username: '' })
-
 // 用户数据（从API获取）
 const users = ref([])
-
-
 
 const loading = ref(false)
 const error = ref('')
@@ -146,23 +127,23 @@ const selectedUser = ref(null)
 // 筛选用户
 const filteredUsers = computed(() => {
   let result = users.value
-  
+
   // 按搜索关键词筛选
   if (searchQuery.value) {
     const query = searchQuery.value.toLowerCase()
-    result = result.filter(user => 
+    result = result.filter(user =>
       user.username.toLowerCase().includes(query) ||
       (user.nickname && user.nickname.toLowerCase().includes(query)) ||
       (user.phone && user.phone.includes(query)) ||
       (user.email && user.email.toLowerCase().includes(query))
     )
   }
-  
+
   // 按状态筛选
   if (statusFilter.value) {
     result = result.filter(user => user.status === statusFilter.value)
   }
-  
+
   return result
 })
 
@@ -174,7 +155,7 @@ const fetchUsers = async () => {
     console.log('请求用户列表')
     const data = await ApiService.getUsers()
     console.log('获取到的用户数据:', data)
-    
+
     // 确保数据是数组格式
     if (Array.isArray(data)) {
       users.value = data
@@ -182,7 +163,7 @@ const fetchUsers = async () => {
       // 兼容后端返回的格式，可能是 { success: true, data: [] }
       users.value = data.data || []
     }
-    
+
     console.log('用户列表加载成功，共', users.value.length, '个用户')
   } catch (err) {
     error.value = '获取用户列表失败: ' + err.message
@@ -224,21 +205,8 @@ const handleCurrentChange = (current) => {
   currentPage.value = current
 }
 
-// 从本地存储获取管理员用户信息
-const getAdminUserFromLocalStorage = () => {
-  try {
-    const adminUserStr = localStorage.getItem('adminUser')
-    if (adminUserStr) {
-      adminUser.value = JSON.parse(adminUserStr)
-    }
-  } catch (error) {
-    console.error('从本地存储获取管理员用户信息失败:', error)
-  }
-}
-
 // 页面加载时获取用户数据
 onMounted(() => {
-  getAdminUserFromLocalStorage()
   fetchUsers()
 })
 
@@ -266,7 +234,7 @@ onMounted(() => {
   background-color: #fff;
   padding: 20px;
   border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
   margin-bottom: 30px;
 }
 
@@ -300,7 +268,7 @@ onMounted(() => {
 .users-table {
   background-color: #fff;
   border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   margin-bottom: 20px;
 }
@@ -343,15 +311,15 @@ onMounted(() => {
   .sidebar {
     width: 200px;
   }
-  
+
   .main-content {
     margin-left: 200px;
   }
-  
+
   .search-filter {
     flex-direction: column;
   }
-  
+
   .search-input,
   .filter-select {
     width: 100%;
@@ -364,30 +332,30 @@ onMounted(() => {
     height: auto;
     position: relative;
   }
-  
+
   .main-content {
     margin-left: 0;
     padding: 10px;
   }
-  
+
   .sidebar-menu {
     display: flex;
     overflow-x: auto;
     padding: 10px 0;
   }
-  
+
   .menu-item {
     white-space: nowrap;
     border-left: none;
     border-bottom: 4px solid transparent;
   }
-  
+
   .menu-item:hover,
   .menu-item.active {
     border-left: none;
     border-bottom: 4px solid #f00;
   }
-  
+
   .menu-item.logout {
     border-top: none;
     margin-top: 0;

@@ -193,9 +193,6 @@ import ErrorAlert from '../../components/common/ErrorAlert.vue'
 import Loading from '../../components/common/Loading.vue'
 import ApiService from '../../services/ApiService.js'
 
-// 当前用户
-const adminUser = ref({ username: '' })
-
 // 订单数据（从API获取）
 const orders = ref([])
 
@@ -239,21 +236,8 @@ const fetchOrders = async () => {
   }
 }
 
-// 从本地存储获取管理员用户信息
-const getAdminUserFromLocalStorage = () => {
-  try {
-    const adminUserStr = localStorage.getItem('adminUser')
-    if (adminUserStr) {
-      adminUser.value = JSON.parse(adminUserStr)
-    }
-  } catch (error) {
-    console.error('从本地存储获取管理员用户信息失败:', error)
-  }
-}
-
 // 页面加载时获取订单数据
 onMounted(() => {
-  getAdminUserFromLocalStorage()
   fetchOrders()
 })
 

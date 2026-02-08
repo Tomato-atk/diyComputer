@@ -20,22 +20,6 @@
           iconClass="revenue-icon" prefix="¥" />
       </div>
 
-      <!-- 数据图表 -->
-      <div class="charts-section">
-        <div class="chart-card">
-          <h4>销售趋势</h4>
-          <div class="chart-container">
-            <div ref="salesChartRef" class="chart"></div>
-          </div>
-        </div>
-        <div class="chart-card">
-          <h4>硬件分类占比</h4>
-          <div class="chart-container">
-            <div ref="hardwareChartRef" class="chart"></div>
-          </div>
-        </div>
-      </div>
-
       <!-- 最近订单 -->
       <div class="recent-orders">
         <h4>最近订单</h4>
@@ -61,8 +45,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
-import * as echarts from 'echarts'
+import { ref, onMounted } from 'vue'
 import Sidebar from '../../components/Sidebar.vue'
 import TopNav from '../../components/common/TopNav.vue'
 import StatusCard from '../../components/common/StatusCard.vue'
@@ -70,10 +53,6 @@ import ApiService from '../../services/ApiService.js'
 
 // 当前用户
 const adminUser = ref({ username: '' })
-const salesChartRef = ref(null)
-const hardwareChartRef = ref(null)
-let salesChart = null
-let hardwareChart = null
 
 // 统计数据（从API获取）
 const stats = ref({
@@ -90,23 +69,6 @@ const stats = ref({
 // 最近订单数据（从API获取）
 const recentOrders = ref([])
 
-// 销售趋势数据
-const salesData = {
-  months: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'],
-  sales: [12000, 19000, 15000, 25000, 22000, 30000, 35000, 40000, 45000, 50000, 55000, 60000]
-}
-
-// 硬件分类数据
-const hardwareData = [
-  { name: 'CPU', value: 20 },
-  { name: '主板', value: 15 },
-  { name: '显卡', value: 25 },
-  { name: '内存', value: 10 },
-  { name: '硬盘', value: 15 },
-  { name: '电源', value: 5 },
-  { name: '机箱', value: 10 }
-]
-
 // 从API获取仪表盘数据
 const fetchDashboardData = async () => {
   try {
@@ -116,116 +78,6 @@ const fetchDashboardData = async () => {
   } catch (error) {
     console.error('获取仪表盘数据失败:', error)
   }
-}
-
-// 初始化销售趋势图表
-const initSalesChart = () => {
-  if (salesChartRef.value) {
-    salesChart = echarts.init(salesChartRef.value)
-    const option = {
-      tooltip: {
-        trigger: 'axis',
-        axisPointer: {
-          type: 'cross',
-          label: {
-            backgroundColor: '#6a7985'
-          }
-        }
-      },
-      grid: {
-        left: '3%',
-        right: '4%',
-        bottom: '3%',
-        containLabel: true
-      },
-      xAxis: [
-        {
-          type: 'category',
-          boundaryGap: false,
-          data: salesData.months,
-          axisLabel: {
-            rotate: 45
-          }
-        }
-      ],
-      yAxis: [
-        {
-          type: 'value',
-          axisLabel: {
-            formatter: '¥{value}'
-          }
-        }
-      ],
-      series: [
-        {
-          name: '销售额',
-          type: 'line',
-          stack: 'Total',
-          areaStyle: {
-            opacity: 0.3
-          },
-          emphasis: {
-            focus: 'series'
-          },
-          data: salesData.sales,
-          itemStyle: {
-            color: '#409eff'
-          },
-          lineStyle: {
-            width: 3
-          },
-          smooth: true
-        }
-      ]
-    }
-    salesChart.setOption(option)
-  }
-}
-
-// 初始化硬件分类图表
-const initHardwareChart = () => {
-  if (hardwareChartRef.value) {
-    hardwareChart = echarts.init(hardwareChartRef.value)
-    const option = {
-      tooltip: {
-        trigger: 'item',
-        formatter: '{a} <br/>{b}: {c} ({d}%)'
-      },
-      legend: {
-        orient: 'vertical',
-        left: 'left',
-        data: hardwareData.map(item => item.name)
-      },
-      series: [
-        {
-          name: '硬件分类',
-          type: 'pie',
-          radius: '50%',
-          center: ['60%', '50%'],
-          data: hardwareData,
-          emphasis: {
-            itemStyle: {
-              shadowBlur: 10,
-              shadowOffsetX: 0,
-              shadowColor: 'rgba(0, 0, 0, 0.5)'
-            }
-          },
-          itemStyle: {
-            borderRadius: 10,
-            borderColor: '#fff',
-            borderWidth: 2
-          }
-        }
-      ]
-    }
-    hardwareChart.setOption(option)
-  }
-}
-
-// 响应式调整
-const handleResize = () => {
-  salesChart?.resize()
-  hardwareChart?.resize()
 }
 
 // 从本地存储获取管理员用户信息
@@ -240,22 +92,11 @@ const getAdminUserFromLocalStorage = () => {
   }
 }
 
-// 组件挂载时初始化图表
+// 组件挂载时初始化
 onMounted(() => {
   getAdminUserFromLocalStorage()
   fetchDashboardData()
-  initSalesChart()
-  initHardwareChart()
-  window.addEventListener('resize', handleResize)
 })
-
-// 组件卸载时清理
-onUnmounted(() => {
-  window.removeEventListener('resize', handleResize)
-  salesChart?.dispose()
-  hardwareChart?.dispose()
-})
-
 
 </script>
 
@@ -281,39 +122,6 @@ onUnmounted(() => {
   margin-bottom: 30px;
 }
 
-/* 数据图表 */
-.charts-section {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 30px;
-  margin-bottom: 30px;
-}
-
-.chart-card {
-  background-color: #fff;
-  border-radius: 8px;
-  padding: 25px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.chart-card h4 {
-  font-size: 18px;
-  margin: 0 0 20px 0;
-  color: #333;
-}
-
-.chart-container {
-  height: 300px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.chart {
-  width: 100%;
-  height: 300px;
-}
-
 /* 最近订单 */
 .recent-orders {
   background-color: #fff;
@@ -332,10 +140,6 @@ onUnmounted(() => {
 @media (max-width: 1200px) {
   .stats-cards {
     grid-template-columns: repeat(2, 1fr);
-  }
-
-  .charts-section {
-    grid-template-columns: 1fr;
   }
 }
 
