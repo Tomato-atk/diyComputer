@@ -11,13 +11,17 @@
       <div class="login-form">
         <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-position="top">
           <el-form-item prop="username" label="请输入用户名">
-            <el-input v-model="loginForm.username" placeholder="请输入您的用户名" :prefix-icon="User" class="form-input"></el-input>
+            <el-input v-model="loginForm.username" placeholder="请输入您的用户名" :prefix-icon="User"
+              class="form-input"></el-input>
           </el-form-item>
           <el-form-item prop="password" label="请输入密码">
-            <el-input v-model="loginForm.password" :type="passwordVisible ? 'text' : 'password'" placeholder="请输入您的密码" :prefix-icon="Lock" class="form-input" @keyup.enter="login">
+            <el-input v-model="loginForm.password" :type="passwordVisible ? 'text' : 'password'" placeholder="请输入您的密码"
+              :prefix-icon="Lock" class="form-input" @keyup.enter="login">
               <template #suffix>
                 <span class="password-toggle" @click="togglePasswordVisibility">
-                  <el-icon :size="20"><component :is="passwordVisible ? View : Hide" /></el-icon>
+                  <el-icon :size="20">
+                    <component :is="passwordVisible ? View : Hide" />
+                  </el-icon>
                 </span>
               </template>
             </el-input>
@@ -29,7 +33,9 @@
           <el-form-item>
             <el-button type="primary" @click="login" class="login-btn">
               <span v-if="!loading">登录</span>
-              <el-icon v-else class="is-loading"><Loading /></el-icon>
+              <el-icon v-else class="is-loading">
+                <Loading />
+              </el-icon>
             </el-button>
           </el-form-item>
           <el-form-item class="register-link">
@@ -46,15 +52,27 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Key, User, Lock, Loading, View, Hide } from '@element-plus/icons-vue'
-import { API_ENDPOINTS, buildApiUrl } from '../config/api'
+import { getUserApi, buildApiUrl, fetchApiEndpoints } from '../services/ApiMappingService.js'
 
 const router = useRouter()
 const loginFormRef = ref(null)
 const loading = ref(false)
 const passwordVisible = ref(false)
+
+// 获取用户API映射
+const userApi = getUserApi()
+
+// 组件挂载时只获取LOGIN字段
+onMounted(async () => {
+  try {
+    await fetchApiEndpoints('user', 'LOGIN')
+  } catch (error) {
+    console.error('获取登录API映射失败:', error)
+  }
+})
 
 const loginForm = reactive({
   username: '',
@@ -62,19 +80,7 @@ const loginForm = reactive({
   remember: false
 })
 
-// 页面加载时从本地存储读取保存的密码
-const loadSavedCredentials = () => {
-  const savedUser = localStorage.getItem('userCredentials')
-  if (savedUser) {
-    const credentials = JSON.parse(savedUser)
-    loginForm.username = credentials.username
-    loginForm.password = credentials.password
-    loginForm.remember = true
-  }
-}
 
-// 调用函数加载保存的凭证
-loadSavedCredentials()
 
 const rules = {
   username: [
@@ -89,10 +95,7 @@ const togglePasswordVisibility = () => {
   passwordVisible.value = !passwordVisible.value
 }
 
-// 保存用户信息到本地存储
-const saveUserToLocalStorage = (user) => {
-  localStorage.setItem('currentUser', JSON.stringify(user))
-}
+
 
 const login = async () => {
   if (loginFormRef.value) {
@@ -100,7 +103,7 @@ const login = async () => {
       if (valid) {
         loading.value = true
         // 调用后端登录 API
-        const loginUrl = buildApiUrl(API_ENDPOINTS.USER_LOGIN)
+        const loginUrl = buildApiUrl(userApi.LOGIN)
         fetch(loginUrl, {
           method: 'POST',
           headers: {
@@ -111,41 +114,25 @@ const login = async () => {
             password: loginForm.password
           })
         })
-        .then(response => response.json())
-        .then(data => {
-          loading.value = false
-          if (data.success) {
-            // 登录成功，保存用户状态到本地存储
-            const user = {
-              id: data.user.user_id,
-              username: data.user.username,
-              nickname: data.user.nickname,
-              phone: data.user.phone,
-              email: data.user.email,
-              registrationTime: data.user.registration_time
-            }
-            saveUserToLocalStorage(user)
-            
-            // 根据用户选择保存或清除密码
-            if (loginForm.remember) {
-              localStorage.setItem('userCredentials', JSON.stringify({
-                username: loginForm.username,
-                password: loginForm.password
-              }))
+          .then(response => response.json())
+          .then(data => {
+            loading.value = false
+            if (data.success) {
+              // 登录成功，保存JWT token到本地存储
+              if (data.token) {
+                localStorage.setItem('userToken', data.token)
+              }
+
+              router.push('/')
             } else {
-              localStorage.removeItem('userCredentials')
+              alert('用户名或密码错误')
             }
-            
-            router.push('/')
-          } else {
-            alert('用户名或密码错误')
-          }
-        })
-        .catch(error => {
-          console.error('登录请求失败:', error)
-          loading.value = false
-          alert('网络错误，请稍后重试')
-        })
+          })
+          .catch(error => {
+            console.error('登录请求失败:', error)
+            loading.value = false
+            alert('网络错误，请稍后重试')
+          })
       }
     })
   }
@@ -322,16 +309,16 @@ const forgotPassword = () => {
     width: 100%;
     margin: 0 20px;
   }
-  
+
   .login-header h1 {
     font-size: 24px;
   }
-  
+
   .login-icon {
     width: 64px;
     height: 64px;
   }
-  
+
   .login-icon .el-icon {
     font-size: 32px;
   }
@@ -341,22 +328,22 @@ const forgotPassword = () => {
   .login-container {
     padding: 24px 20px;
   }
-  
+
   .login-header h1 {
     font-size: 22px;
   }
-  
+
   .remember-forgot {
     flex-direction: column;
     align-items: flex-start;
     gap: 8px;
   }
-  
+
   .login-btn {
     padding: 10px;
     font-size: 14px;
   }
-  
+
   .form-input {
     margin-bottom: 12px;
   }

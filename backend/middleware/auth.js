@@ -44,17 +44,27 @@ export const adminAuth = async (req, res, next) => {
 export const userAuth = async (req, res, next) => {
   try {
     // 从请求头获取认证信息
-    const { userId } = req.headers;
+    const authHeader = req.headers.authorization;
     
-    if (!userId) {
-      return res.status(401).json({ error: '请提供用户ID' });
+    if (!authHeader) {
+      return res.status(401).json({ error: '请提供认证信息' });
     }
     
+    // 提取 token
+    const token = authHeader.split(' ')[1];
+    
+    if (!token) {
+      return res.status(401).json({ error: '请提供认证信息' });
+    }
+    
+    // 验证 token
+    const decoded = jwt.verify(token, JWT_SECRET);
+    
     // 验证用户身份
-    const [rows] = await pool.execute('SELECT * FROM user WHERE user_id = ?', [userId]);
+    const [rows] = await pool.execute('SELECT * FROM user WHERE user_id = ? AND username = ?', [decoded.userId, decoded.username]);
     
     if (rows.length === 0) {
-      return res.status(401).json({ error: '用户不存在' });
+      return res.status(401).json({ error: '认证失败，用户不存在' });
     }
     
     // 将用户信息存储到请求对象中
@@ -62,7 +72,7 @@ export const userAuth = async (req, res, next) => {
     next();
   } catch (error) {
     console.error('用户认证失败:', error);
-    res.status(500).json({ error: '服务器错误' });
+    res.status(401).json({ error: '认证失败，无效的 token' });
   }
 };
 

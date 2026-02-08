@@ -4,8 +4,23 @@
     <Header title="装配选配" subtitle="根据您的需求，选择合适的硬件配置" />
 
     <div class="container">
+      <!-- 错误提示 -->
+      <div v-if="error" class="error-message">
+        <div class="error-content">
+          <i class="el-icon-error"></i>
+          <span>{{ error }}</span>
+          <button class="retry-btn" @click="onMounted">重试</button>
+        </div>
+      </div>
+
+      <!-- 加载状态 -->
+      <div v-if="loading" class="loading-container">
+        <div class="loading-spinner"></div>
+        <p>加载硬件数据中...</p>
+      </div>
+
       <!-- 左侧硬件选择区 -->
-      <div class="assembly-content">
+      <div v-else class="assembly-content">
         <div class="hardware-selection">
           <h2>硬件选择</h2>
 
@@ -19,7 +34,10 @@
 
           <!-- 硬件列表 -->
           <div class="hardware-list">
-            <div v-for="hardware in filteredHardwares" :key="hardware.id" class="hardware-item"
+            <div v-if="filteredHardwares.length === 0" class="no-hardware">
+              <p>该分类下暂无硬件数据</p>
+            </div>
+            <div v-else v-for="hardware in filteredHardwares" :key="hardware.id" class="hardware-item"
               @click="selectHardware(hardware)">
               <div class="hardware-image">
                 <img :src="hardware.imageUrl" :alt="hardware.model">
@@ -116,42 +134,14 @@ import Header from '../components/Header.vue'
 const router = useRouter()
 const activeCategory = ref(1) // 默认选择CPU分类
 const compatibilityResult = ref({ success: true, message: '' })
+const loading = ref(true)
+const error = ref('')
 
-// 模拟硬件分类数据
-const categories = ref([
-  { id: 1, name: 'CPU' },
-  { id: 2, name: '主板' },
-  { id: 3, name: '显卡' },
-  { id: 4, name: '内存' },
-  { id: 5, name: '硬盘' },
-  { id: 6, name: '电源' },
-  { id: 7, name: '机箱' }
-])
+// 硬件分类数据（从API获取）
+const categories = ref([])
 
-// 模拟硬件数据
-const hardwares = ref([
-  // CPU
-  { id: 1, categoryId: 1, brand: 'Intel', model: 'i5-12400', parameters: '10核心12线程', price: 1299, stock: 50, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 2, categoryId: 1, brand: 'AMD', model: 'Ryzen 5 5600X', parameters: '6核心12线程', price: 1399, stock: 40, imageUrl: 'https://via.placeholder.com/100' },
-  // 主板
-  { id: 3, categoryId: 2, brand: '华硕', model: 'ROG Strix B660', parameters: '支持Intel 12代CPU', price: 1299, stock: 30, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 4, categoryId: 2, brand: '微星', model: 'MPG B550', parameters: '支持AMD Ryzen CPU', price: 999, stock: 25, imageUrl: 'https://via.placeholder.com/100' },
-  // 显卡
-  { id: 5, categoryId: 3, brand: 'NVIDIA', model: 'RTX 3060', parameters: '12GB GDDR6', price: 2499, stock: 20, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 6, categoryId: 3, brand: 'AMD', model: 'RX 6600 XT', parameters: '8GB GDDR6', price: 2199, stock: 15, imageUrl: 'https://via.placeholder.com/100' },
-  // 内存
-  { id: 7, categoryId: 4, brand: '金士顿', model: 'Fury Beast 16GB', parameters: 'DDR4 3600MHz', price: 399, stock: 60, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 8, categoryId: 4, brand: '芝奇', model: 'Trident Z RGB 16GB', parameters: 'DDR4 3600MHz', price: 499, stock: 45, imageUrl: 'https://via.placeholder.com/100' },
-  // 硬盘
-  { id: 9, categoryId: 5, brand: '三星', model: '970 EVO Plus 500GB', parameters: 'NVMe SSD', price: 499, stock: 55, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 10, categoryId: 5, brand: '西部数据', model: 'Black SN750 500GB', parameters: 'NVMe SSD', price: 449, stock: 50, imageUrl: 'https://via.placeholder.com/100' },
-  // 电源
-  { id: 11, categoryId: 6, brand: '长城', model: 'G7 650W', parameters: '金牌认证', price: 499, stock: 35, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 12, categoryId: 6, brand: '航嘉', model: 'WD650K 650W', parameters: '金牌认证', price: 449, stock: 30, imageUrl: 'https://via.placeholder.com/100' },
-  // 机箱
-  { id: 13, categoryId: 7, brand: 'NZXT', model: 'H510 Flow', parameters: '中塔机箱', price: 599, stock: 20, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 14, categoryId: 7, brand: '安钛克', model: 'P120 Flow', parameters: '中塔机箱', price: 399, stock: 25, imageUrl: 'https://via.placeholder.com/100' }
-])
+// 硬件数据（从API获取）
+const hardwares = ref([])
 
 // 已选硬件
 const selectedHardwares = ref({
@@ -164,11 +154,63 @@ const selectedHardwares = ref({
   case: null
 })
 
+// API基础URL
+const API_BASE_URL = 'http://localhost:3001/api'
+
+// 获取JWT token
+const getToken = () => {
+  return localStorage.getItem('userToken') || localStorage.getItem('adminToken') || localStorage.getItem('token')
+}
+
+// 从API获取硬件分类数据
+const fetchCategories = async () => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/categories`)
+    if (!response.ok) {
+      throw new Error('获取分类数据失败')
+    }
+    const data = await response.json()
+    // 格式化分类数据以匹配前端期望的格式
+    categories.value = data.map(item => ({
+      id: item.category_id || item.id,
+      name: item.category_name || item.name
+    }))
+  } catch (err) {
+    console.error('获取分类数据失败:', err)
+    error.value = '获取分类数据失败，请刷新页面重试'
+  }
+}
+
+// 从API获取硬件数据
+const fetchHardwares = async () => {
+  try {
+    // 直接使用公开接口获取硬件数据
+    const response = await fetch(`${API_BASE_URL}/hardware`)
+    if (!response.ok) {
+      throw new Error('获取硬件数据失败')
+    }
+    const data = await response.json()
+    hardwares.value = data.map(item => ({
+      id: item.hardware_id || item.id,
+      categoryId: item.category_id || item.categoryId,
+      brand: item.brand,
+      model: item.model,
+      price: item.price,
+      stock: item.stock || 0,
+      parameters: item.parameters || '',
+      imageUrl: 'https://via.placeholder.com/100'
+    }))
+  } catch (err) {
+    console.error('获取硬件数据失败:', err)
+    error.value = '获取硬件数据失败，请刷新页面重试'
+  }
+}
+
 // 计算总价
 const totalPrice = computed(() => {
   return Object.values(selectedHardwares.value)
     .filter(item => item !== null)
-    .reduce((total, item) => total + item.price, 0)
+    .reduce((total, item) => total + parseFloat(item.price), 0)
 })
 
 // 过滤硬件列表
@@ -221,10 +263,11 @@ const clearSelection = () => {
 
 // 检查兼容性
 const checkCompatibility = () => {
-  // 模拟兼容性检查
+  // 简单的兼容性检查逻辑
   const { cpu, motherboard } = selectedHardwares.value
 
   if (cpu && motherboard) {
+    // 这里可以根据实际情况实现更复杂的兼容性检查
     // 简单模拟：Intel CPU 匹配 Intel 主板，AMD CPU 匹配 AMD 主板
     if ((cpu.brand === 'Intel' && motherboard.brand !== '华硕') || (cpu.brand === 'AMD' && motherboard.brand !== '微星')) {
       compatibilityResult.value = {
@@ -239,12 +282,44 @@ const checkCompatibility = () => {
 }
 
 // 保存方案
-const savePlan = () => {
+const savePlan = async () => {
   if (!allSelected.value) return
 
-  // 模拟保存方案
-  alert('方案保存成功！')
-  router.push('/')
+  const token = getToken()
+  if (!token) {
+    alert('请先登录后再保存方案')
+    router.push('/login')
+    return
+  }
+
+  try {
+    const planData = {
+      name: '自定义方案',
+      description: '用户自定义硬件配置方案',
+      total_price: totalPrice.value,
+      hardware_ids: Object.values(selectedHardwares.value).map(item => item.id)
+    }
+
+    const response = await fetch(`${API_BASE_URL}/user/plans`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`
+      },
+      body: JSON.stringify(planData)
+    })
+
+    if (!response.ok) {
+      throw new Error('保存方案失败')
+    }
+
+    const data = await response.json()
+    alert('方案保存成功！')
+    router.push('/')
+  } catch (err) {
+    console.error('保存方案失败:', err)
+    alert('保存方案失败，请稍后重试')
+  }
 }
 
 // 监听已选硬件变化，自动检查兼容性
@@ -253,8 +328,16 @@ watch(selectedHardwares, () => {
 }, { deep: true })
 
 // 组件挂载时初始化数据
-onMounted(() => {
-  // 这里可以添加从API获取数据的逻辑
+onMounted(async () => {
+  try {
+    loading.value = true
+    await Promise.all([fetchCategories(), fetchHardwares()])
+  } catch (err) {
+    console.error('初始化数据失败:', err)
+    error.value = '初始化数据失败，请刷新页面重试'
+  } finally {
+    loading.value = false
+  }
 })
 </script>
 
@@ -262,6 +345,98 @@ onMounted(() => {
 .assembly {
   min-height: 100vh;
   background-color: #f5f5f5;
+}
+
+/* 错误提示 */
+.error-message {
+  background-color: #fff2f0;
+  border: 1px solid #ffccc7;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 30px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.error-content {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.error-content i {
+  color: #ff4d4f;
+  font-size: 20px;
+}
+
+.error-content span {
+  flex: 1;
+  color: #ff4d4f;
+  font-size: 14px;
+}
+
+.retry-btn {
+  padding: 8px 16px;
+  background-color: #ff4d4f;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: all 0.3s ease;
+}
+
+.retry-btn:hover {
+  background-color: #ff7875;
+}
+
+/* 加载状态 */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 100px 0;
+  gap: 20px;
+}
+
+.loading-spinner {
+  width: 40px;
+  height: 40px;
+  border: 4px solid #f00;
+  border-top: 4px solid transparent;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+.loading-container p {
+  color: #666;
+  font-size: 16px;
+}
+
+/* 无硬件数据提示 */
+.no-hardware {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 40px;
+  background-color: #f9f9f9;
+  border: 1px dashed #ddd;
+  border-radius: 8px;
+}
+
+.no-hardware p {
+  color: #999;
+  font-size: 16px;
+  margin: 0;
 }
 
 .assembly-content {
@@ -542,6 +717,16 @@ onMounted(() => {
   .btn-primary,
   .btn-secondary {
     width: 100%;
+  }
+
+  .error-content {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+  }
+
+  .retry-btn {
+    align-self: flex-end;
   }
 }
 </style>

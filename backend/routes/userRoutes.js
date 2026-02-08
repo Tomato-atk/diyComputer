@@ -2,7 +2,11 @@ import express from 'express';
 const router = express.Router();
 import pool from '../config/db.js';
 import bcrypt from 'bcrypt';
+import jwt from 'jsonwebtoken';
 const saltRounds = 10;
+
+// JWT 密钥
+const JWT_SECRET = 'your-secret-key';
 
 // 存储验证码的临时存储
 const verificationCodes = new Map();
@@ -59,7 +63,14 @@ router.post('/login', async (req, res) => {
     // 移除密码字段
     const { password: _, ...userWithoutPassword } = user;
 
-    res.json({ success: true, user: userWithoutPassword });
+    // 生成 JWT token
+    const token = jwt.sign(
+      { userId: user.user_id, username: user.username },
+      JWT_SECRET,
+      { expiresIn: '24h' }
+    );
+
+    res.json({ success: true, user: userWithoutPassword, token });
   } catch (error) {
     console.error('用户登录失败:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -229,6 +240,63 @@ router.get('/categories', async (req, res) => {
     res.json(rows);
   } catch (error) {
     console.error('获取硬件分类失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 用户方案接口
+import { userAuth } from '../middleware/auth.js';
+
+// 保存方案接口 - 修改为提交到订单表
+router.post('/plans', userAuth, async (req, res) => {
+  try {
+    const { name, description, total_price, hardware_ids, shipping_address_id } = req.body;
+    const user_id = req.user.user_id;
+
+    // 验证必要字段
+    if (!shipping_address_id) {
+      return res.status(400).json({ error: '请提供收货地址ID' });
+    }
+
+    // 开始事务
+    const connection = await pool.getConnection();
+    try {
+      await connection.beginTransaction();
+
+      // 插入订单 - 使用默认的待处理状态（status_id=1）
+      const [orderResult] = await connection.execute(
+        'INSERT INTO orders (user_id, total_price, status_id, shipping_address_id) VALUES (?, ?, ?, ?)',
+        [user_id, total_price, 1, shipping_address_id]
+      );
+
+      const order_id = orderResult.insertId;
+
+      // 插入订单硬件关联
+      for (const hardware_id of hardware_ids) {
+        // 获取硬件价格
+        const [hardware] = await connection.execute(
+          'SELECT price FROM hardware_info WHERE hardware_id = ?',
+          [hardware_id]
+        );
+
+        if (hardware.length > 0) {
+          await connection.execute(
+            'INSERT INTO order_hardware (order_id, hardware_id, quantity, price) VALUES (?, ?, ?, ?)',
+            [order_id, hardware_id, 1, hardware[0].price]
+          );
+        }
+      }
+
+      await connection.commit();
+      res.json({ success: true, message: '订单提交成功', order_id });
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
+  } catch (error) {
+    console.error('提交订单失败:', error);
     res.status(500).json({ error: '服务器错误' });
   }
 });

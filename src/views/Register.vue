@@ -8,94 +8,91 @@
         <h1>用户注册</h1>
         <p>请填写您的注册信息</p>
       </div>
-      
+
       <!-- 步骤指示器 -->
       <div class="step-indicator">
-        <div 
-          v-for="(step, index) in steps" 
-          :key="index"
-          :class="['step-item', { 'active': currentStep === index, 'completed': currentStep > index }]"
-        >
+        <div v-for="(step, index) in steps" :key="index"
+          :class="['step-item', { 'active': currentStep === index, 'completed': currentStep > index }]">
           <div class="step-number">{{ index + 1 }}</div>
           <div class="step-title">{{ step.title }}</div>
         </div>
       </div>
-      
+
       <!-- 多步表单 -->
       <div class="register-form">
         <el-form :model="registerForm" :rules="rules" ref="registerFormRef" label-position="top">
           <!-- 步骤 1: 基本信息 -->
           <div v-if="currentStep === 0" class="form-step">
             <el-form-item prop="username" label="用户名">
-              <el-input v-model="registerForm.username" placeholder="请输入用户名" :prefix-icon="User" class="form-input"></el-input>
+              <el-input v-model="registerForm.username" placeholder="请输入用户名" :prefix-icon="User"
+                class="form-input"></el-input>
             </el-form-item>
             <el-form-item prop="nickname" label="昵称">
-              <el-input v-model="registerForm.nickname" placeholder="请输入昵称" :prefix-icon="Avatar" class="form-input"></el-input>
+              <el-input v-model="registerForm.nickname" placeholder="请输入昵称" :prefix-icon="Avatar"
+                class="form-input"></el-input>
             </el-form-item>
           </div>
-          
+
           <!-- 步骤 2: 联系信息 -->
           <div v-if="currentStep === 1" class="form-step">
             <el-form-item prop="phone" label="手机号">
-              <el-input v-model="registerForm.phone" placeholder="请输入手机号" :prefix-icon="Phone" class="form-input"></el-input>
+              <el-input v-model="registerForm.phone" placeholder="请输入手机号" :prefix-icon="Phone"
+                class="form-input"></el-input>
             </el-form-item>
             <el-form-item prop="email" label="邮箱">
-              <el-input v-model="registerForm.email" placeholder="请输入邮箱" :prefix-icon="Message" class="form-input"></el-input>
+              <el-input v-model="registerForm.email" placeholder="请输入邮箱" :prefix-icon="Message"
+                class="form-input"></el-input>
             </el-form-item>
             <!-- 隐藏字段，用于验证手机号和邮箱至少填写一个 -->
             <el-form-item prop="contactInfo" class="hidden-form-item">
               <input type="hidden" v-model="registerForm.contactInfo">
             </el-form-item>
           </div>
-          
+
           <!-- 步骤 3: 密码设置 -->
           <div v-if="currentStep === 2" class="form-step">
             <el-form-item prop="password" label="密码">
-              <el-input v-model="registerForm.password" :type="passwordVisible ? 'text' : 'password'" placeholder="请输入密码" :prefix-icon="Lock" class="form-input">
+              <el-input v-model="registerForm.password" :type="passwordVisible ? 'text' : 'password'"
+                placeholder="请输入密码" :prefix-icon="Lock" class="form-input">
                 <template #suffix>
                   <span class="password-toggle" @click="togglePasswordVisibility">
-                    <el-icon :size="20"><component :is="passwordVisible ? View : Hide" /></el-icon>
+                    <el-icon :size="20">
+                      <component :is="passwordVisible ? View : Hide" />
+                    </el-icon>
                   </span>
                 </template>
               </el-input>
             </el-form-item>
             <el-form-item prop="confirmPassword" label="确认密码">
-              <el-input v-model="registerForm.confirmPassword" :type="passwordVisible ? 'text' : 'password'" placeholder="请再次输入密码" :prefix-icon="Lock" class="form-input"></el-input>
+              <el-input v-model="registerForm.confirmPassword" :type="passwordVisible ? 'text' : 'password'"
+                placeholder="请再次输入密码" :prefix-icon="Lock" class="form-input"></el-input>
             </el-form-item>
           </div>
-          
+
           <!-- 步骤 4: 完成 -->
           <div v-if="currentStep === 3" class="form-step form-step-complete">
             <div class="complete-icon">
-              <el-icon :size="60"><Check /></el-icon>
+              <el-icon :size="60">
+                <Check />
+              </el-icon>
             </div>
             <h2>注册信息已提交</h2>
             <p>我们已收到您的注册信息，正在为您创建账号...</p>
           </div>
-          
+
           <!-- 步骤导航按钮 -->
           <div v-if="currentStep < steps.length - 1" class="step-buttons">
-            <el-button 
-              type="default" 
-              @click="prevStep" 
-              :disabled="currentStep === 0"
-              class="prev-btn"
-            >
+            <el-button type="default" @click="prevStep" :disabled="currentStep === 0" class="prev-btn">
               上一步
             </el-button>
-            <el-button 
-              type="primary" 
-              @click="nextStep"
-              :loading="loading"
-              class="next-btn"
-            >
+            <el-button type="primary" @click="nextStep" :loading="loading" class="next-btn">
               <span v-if="currentStep < steps.length - 2">下一步</span>
               <span v-else>提交注册</span>
             </el-button>
           </div>
         </el-form>
       </div>
-      
+
       <div class="register-footer">
         <p>© 2026 电脑配置系统</p>
       </div>
@@ -104,16 +101,31 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Key, User, Lock, Loading, View, Hide, Avatar, Phone, Message, Check } from '@element-plus/icons-vue'
-import { API_ENDPOINTS, buildApiUrl } from '../config/api'
+import { getUserApi, buildApiUrl, fetchApiEndpoints } from '../services/ApiMappingService.js'
 
 const router = useRouter()
 const registerFormRef = ref(null)
 const loading = ref(false)
 const passwordVisible = ref(false)
 const currentStep = ref(0)
+
+// 获取用户API映射
+const userApi = getUserApi()
+
+// 组件挂载时只获取REGISTER和LOGIN字段
+onMounted(async () => {
+  try {
+    await Promise.all([
+      fetchApiEndpoints('user', 'REGISTER'),
+      fetchApiEndpoints('user', 'LOGIN')
+    ])
+  } catch (error) {
+    console.error('获取注册API映射失败:', error)
+  }
+})
 
 const steps = [
   { title: '基本信息' },
@@ -231,17 +243,14 @@ const getCurrentStepProps = () => {
   }
 }
 
-// 保存用户信息到本地存储
-const saveUserToLocalStorage = (user) => {
-  localStorage.setItem('currentUser', JSON.stringify(user))
-}
+
 
 // 提交注册
 const submitRegister = async () => {
   loading.value = true
   try {
     // 调用后端注册 API
-    const registerUrl = buildApiUrl(API_ENDPOINTS.USER_REGISTER)
+    const registerUrl = buildApiUrl(userApi.REGISTER)
     const response = await fetch(registerUrl, {
       method: 'POST',
       headers: {
@@ -255,12 +264,12 @@ const submitRegister = async () => {
         password: registerForm.password
       })
     })
-    
+
     const data = await response.json()
-    
+
     if (data.success) {
       // 注册成功，自动登录
-      const loginUrl = buildApiUrl(API_ENDPOINTS.USER_LOGIN)
+      const loginUrl = buildApiUrl(userApi.LOGIN)
       const loginResponse = await fetch(loginUrl, {
         method: 'POST',
         headers: {
@@ -271,24 +280,18 @@ const submitRegister = async () => {
           password: registerForm.password
         })
       })
-      
+
       const loginData = await loginResponse.json()
-      
+
       if (loginData.success) {
-        // 保存用户信息到本地存储
-        const user = {
-          id: loginData.user.user_id,
-          username: loginData.user.username,
-          nickname: loginData.user.nickname,
-          phone: loginData.user.phone,
-          email: loginData.user.email,
-          registrationTime: loginData.user.registration_time
+        // 保存JWT token到本地存储
+        if (loginData.token) {
+          localStorage.setItem('userToken', loginData.token)
         }
-        saveUserToLocalStorage(user)
-        
+
         // 进入完成步骤
         currentStep.value++
-        
+
         // 2秒后跳转到首页
         setTimeout(() => {
           loading.value = false
@@ -459,6 +462,7 @@ const submitRegister = async () => {
     opacity: 0;
     transform: translateY(10px);
   }
+
   to {
     opacity: 1;
     transform: translateY(0);
@@ -587,25 +591,25 @@ const submitRegister = async () => {
   .step-indicator {
     padding: 0 5px;
   }
-  
+
   .step-number {
     width: 28px;
     height: 28px;
     font-size: 12px;
   }
-  
+
   .step-title {
     font-size: 10px;
   }
-  
+
   .step-item:not(:last-child)::after {
     top: 14px;
   }
-  
+
   .step-buttons {
     flex-direction: column;
   }
-  
+
   .prev-btn,
   .next-btn {
     padding: 10px;
@@ -617,45 +621,45 @@ const submitRegister = async () => {
   .register-container {
     padding: 30px 20px;
   }
-  
+
   .register-header h1 {
     font-size: 20px;
   }
-  
+
   .register-header p {
     font-size: 12px;
   }
-  
+
   .step-indicator {
     padding: 0;
   }
-  
+
   .step-number {
     width: 24px;
     height: 24px;
     font-size: 10px;
   }
-  
+
   .step-title {
     font-size: 9px;
   }
-  
+
   .step-item:not(:last-child)::after {
     top: 12px;
   }
-  
+
   .form-step-complete {
     padding: 30px 10px;
   }
-  
+
   .form-step-complete h2 {
     font-size: 18px;
   }
-  
+
   .form-step-complete p {
     font-size: 12px;
   }
-  
+
   .prev-btn,
   .next-btn {
     padding: 10px;

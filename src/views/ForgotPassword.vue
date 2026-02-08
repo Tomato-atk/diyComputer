@@ -112,10 +112,10 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed } from 'vue'
+import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Key, User, Message, Lock, Loading, View, Hide, Check, Phone } from '@element-plus/icons-vue'
-import { API_ENDPOINTS, buildApiUrl } from '../config/api'
+import { getUserApi, buildApiUrl, fetchApiEndpoints } from '../services/ApiMappingService.js'
 
 const router = useRouter()
 const forgotFormRef = ref(null)
@@ -123,6 +123,22 @@ const loading = ref(false)
 const sendingCode = ref(false)
 const passwordVisible = ref(false)
 const currentStep = ref(0)
+
+// 获取用户API映射
+const userApi = getUserApi()
+
+// 组件挂载时只获取需要的字段
+onMounted(async () => {
+  try {
+    await Promise.all([
+      fetchApiEndpoints('user', 'SEND_VERIFICATION_CODE'),
+      fetchApiEndpoints('user', 'VERIFY_VERIFICATION_CODE'),
+      fetchApiEndpoints('user', 'RESET_PASSWORD')
+    ])
+  } catch (error) {
+    console.error('获取忘记密码API映射失败:', error)
+  }
+})
 
 const steps = [
   { title: '验证身份' },
@@ -220,7 +236,7 @@ const sendVerificationCode = async () => {
   
   sendingCode.value = true
   try {
-    const sendCodeUrl = buildApiUrl(API_ENDPOINTS.SEND_VERIFICATION_CODE)
+    const sendCodeUrl = buildApiUrl(userApi.SEND_VERIFICATION_CODE)
     const response = await fetch(sendCodeUrl, {
       method: 'POST',
       headers: {
@@ -264,7 +280,7 @@ const nextStep = async () => {
           if (!errors || Object.values(errors).every(error => !error)) {
             loading.value = true
             try {
-              const verifyCodeUrl = buildApiUrl(API_ENDPOINTS.VERIFY_VERIFICATION_CODE)
+              const verifyCodeUrl = buildApiUrl(userApi.VERIFY_VERIFICATION_CODE)
               const response = await fetch(verifyCodeUrl, {
                 method: 'POST',
                 headers: {
@@ -300,7 +316,7 @@ const nextStep = async () => {
           if (!errors || Object.values(errors).every(error => !error)) {
             loading.value = true
             try {
-              const resetPasswordUrl = buildApiUrl(API_ENDPOINTS.RESET_PASSWORD)
+              const resetPasswordUrl = buildApiUrl(userApi.RESET_PASSWORD)
               const response = await fetch(resetPasswordUrl, {
                 method: 'POST',
                 headers: {
