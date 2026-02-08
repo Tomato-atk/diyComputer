@@ -3,7 +3,6 @@ const router = express.Router();
 import pool from '../config/db.js';
 import bcrypt from 'bcrypt';
 const saltRounds = 10;
-import { filterSensitiveData } from '../middleware/auth.js';
 
 // 存储验证码的临时存储
 const verificationCodes = new Map();
@@ -238,7 +237,7 @@ router.get('/categories', async (req, res) => {
 router.get('/plans', async (req, res) => {
   try {
     // 只返回必要字段
-    const [rows] = await pool.execute('SELECT plan_id, plan_name, description, total_price FROM assembly_plan');
+    const [rows] = await pool.execute('SELECT plan_id, plan_name, description, total_price, tags FROM assembly_plan');
     res.json(rows);
   } catch (error) {
     console.error('获取方案列表失败:', error);
@@ -250,7 +249,7 @@ router.get('/plans/:id', async (req, res) => {
   try {
     const { id } = req.params;
     // 只返回必要字段
-    const [rows] = await pool.execute('SELECT plan_id, plan_name, description, total_price FROM assembly_plan WHERE plan_id = ?', [id]);
+    const [rows] = await pool.execute('SELECT plan_id, plan_name, description, total_price, tags FROM assembly_plan WHERE plan_id = ?', [id]);
     res.json(rows[0]);
   } catch (error) {
     console.error('获取方案详情失败:', error);

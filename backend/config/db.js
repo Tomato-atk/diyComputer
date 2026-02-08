@@ -14,23 +14,6 @@ const dbConfig = {
 // 创建数据库连接池
 const pool = mysql.createPool(dbConfig);
 
-// 测试数据库连接
-const testConnection = async () => {
-  try {
-    const connection = await pool.getConnection();
-    console.log('数据库连接成功');
-    connection.release();
-  } catch (error) {
-    console.error('数据库连接失败:', error);
-    console.error('错误详情:', {
-      code: error.code,
-      errno: error.errno,
-      sqlMessage: error.sqlMessage,
-      sqlState: error.sqlState
-    });
-  }
-};
 
-testConnection();
 
 export default pool;

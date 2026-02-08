@@ -66,31 +66,4 @@ export const userAuth = async (req, res, next) => {
   }
 };
 
-// 数据过滤函数：过滤敏感字段
-export const filterSensitiveData = (data, isAdmin = false) => {
-  if (!data) return data;
-  
-  // 处理数组
-  if (Array.isArray(data)) {
-    return data.map(item => filterSensitiveData(item, isAdmin));
-  }
-  
-  // 处理对象
-  if (typeof data === 'object') {
-    const filteredData = { ...data };
-    
-    // 过滤敏感字段
-    if (filteredData.password) {
-      delete filteredData.password;
-    }
-    
-    // 非管理员不返回额外敏感字段
-    if (!isAdmin) {
-      // 可以根据需要添加更多需要过滤的字段
-    }
-    
-    return filteredData;
-  }
-  
-  return data;
-};
+

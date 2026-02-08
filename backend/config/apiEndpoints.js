@@ -1,9 +1,6 @@
 // API端点映射表
 // 用于统一管理API端点，方便后续修改
 
-// 基础路径
-export const BASE_PATH = '/api';
-
 // 用户相关API
 export const USER_API = {
   REGISTER: '/user/register',
@@ -44,12 +41,4 @@ export const PUBLIC_API = {
 export const ORDER_API = {
   ORDERS: '/user/orders',
   ORDER_BY_ID: (id) => `/user/orders/${id}`
-};
-
-// 构建完整的API路径
-export const buildApiPath = (endpoint) => {
-  if (typeof endpoint === 'function') {
-    return (params) => `${BASE_PATH}${endpoint(params)}`;
-  }
-  return `${BASE_PATH}${endpoint}`;
 };

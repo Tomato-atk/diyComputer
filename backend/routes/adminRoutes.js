@@ -1,7 +1,7 @@
 import express from 'express';
 const router = express.Router();
 import pool from '../config/db.js';
-import { adminAuth, filterSensitiveData } from '../middleware/auth.js';
+import { adminAuth } from '../middleware/auth.js';
 
 import jwt from 'jsonwebtoken';
 
