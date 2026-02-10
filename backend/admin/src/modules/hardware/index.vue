@@ -284,11 +284,7 @@ const saveHardware = async () => {
         try {
           if (editingHardware.value) {
             // 编辑现有硬件
-            const updatedHardware = {
-              ...editingHardware.value,
-              ...hardwareForm.value
-            }
-            await ApiService.saveHardware(updatedHardware)
+            await ApiService.updateHardware(editingHardware.value.id, hardwareForm.value)
             // 更新本地数据
             Object.assign(editingHardware.value, hardwareForm.value)
             alert('硬件编辑成功！')
@@ -322,17 +318,18 @@ const saveHardware = async () => {
 const toggleHardwareStatus = async (hardware) => {
   try {
     // 准备更新的数据
-    const updatedHardware = {
+    const newStatus = hardware.status === 'online' ? 'offline' : 'online'
+    const updatedHardwareData = {
       ...hardware,
-      status: hardware.status === 'online' ? 'offline' : 'online'
+      status: newStatus
     }
 
     // 调用API更新硬件状态
-    await ApiService.saveHardware(updatedHardware)
+    await ApiService.updateHardware(hardware.id, updatedHardwareData)
 
     // 更新本地数据
-    hardware.status = updatedHardware.status
-    alert(`硬件 ${hardware.model} 已${hardware.status === 'online' ? '上架' : '下架'}`)
+    hardware.status = newStatus
+    alert(`硬件 ${hardware.model} 已${newStatus === 'online' ? '上架' : '下架'}`)
   } catch (err) {
     console.error('更新硬件状态失败:', err)
     alert('更新硬件状态失败: ' + err.message)

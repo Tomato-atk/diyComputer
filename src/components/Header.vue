@@ -35,8 +35,9 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, onMounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
+import { useUserStore } from '../store/user.js'
 
 const props = defineProps({
   title: {
@@ -50,31 +51,20 @@ const props = defineProps({
 })
 
 const router = useRouter()
-const currentUser = ref(null)
+const userStore = useUserStore()
 
-// 从本地存储获取用户信息
-const getUserFromLocalStorage = () => {
-  try {
-    const userStr = localStorage.getItem('currentUser')
-    if (userStr) {
-      currentUser.value = JSON.parse(userStr)
-    }
-  } catch (error) {
-    console.error('从本地存储获取用户信息失败:', error)
-    currentUser.value = null
-  }
-}
+// 计算属性获取当前用户
+const currentUser = computed(() => userStore.user)
 
 // 退出登录
 const logout = () => {
-  localStorage.removeItem('currentUser')
-  currentUser.value = null
+  userStore.logout()
   router.push('/')
 }
 
-// 组件挂载时获取用户信息
+// 组件挂载时初始化用户状态
 onMounted(() => {
-  getUserFromLocalStorage()
+  userStore.init()
 })
 </script>
 

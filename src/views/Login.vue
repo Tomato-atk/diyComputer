@@ -55,23 +55,16 @@
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { Key, User, Lock, Loading, View, Hide } from '@element-plus/icons-vue'
-import { getUserApi, buildApiUrl, fetchApiEndpoints } from '../services/ApiMappingService.js'
+import { useUserStore } from '../store/user.js'
 
 const router = useRouter()
 const loginFormRef = ref(null)
-const loading = ref(false)
 const passwordVisible = ref(false)
+const userStore = useUserStore()
 
-// 获取用户API映射
-const userApi = getUserApi()
-
-// 组件挂载时只获取LOGIN字段
-onMounted(async () => {
-  try {
-    await fetchApiEndpoints('user', 'LOGIN')
-  } catch (error) {
-    console.error('获取登录API映射失败:', error)
-  }
+// 组件挂载时初始化用户状态
+onMounted(() => {
+  userStore.init()
 })
 
 const loginForm = reactive({
@@ -79,8 +72,6 @@ const loginForm = reactive({
   password: '',
   remember: false
 })
-
-
 
 const rules = {
   username: [
@@ -95,44 +86,19 @@ const togglePasswordVisibility = () => {
   passwordVisible.value = !passwordVisible.value
 }
 
-
-
 const login = async () => {
   if (loginFormRef.value) {
-    loginFormRef.value.validate((valid) => {
+    loginFormRef.value.validate(async (valid) => {
       if (valid) {
-        loading.value = true
-        // 调用后端登录 API
-        const loginUrl = buildApiUrl(userApi.LOGIN)
-        fetch(loginUrl, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            username: loginForm.username,
-            password: loginForm.password
-          })
-        })
-          .then(response => response.json())
-          .then(data => {
-            loading.value = false
-            if (data.success) {
-              // 登录成功，保存JWT token到本地存储
-              if (data.token) {
-                localStorage.setItem('userToken', data.token)
-              }
-
-              router.push('/')
-            } else {
-              alert('用户名或密码错误')
-            }
-          })
-          .catch(error => {
-            console.error('登录请求失败:', error)
-            loading.value = false
-            alert('网络错误，请稍后重试')
-          })
+        const success = await userStore.login(loginForm.username, loginForm.password)
+        
+        if (success) {
+          // 登录成功，跳转到首页
+          router.push('/')
+        } else {
+          // 登录失败，显示错误信息
+          alert(userStore.error || '用户名或密码错误')
+        }
       }
     })
   }

@@ -62,7 +62,7 @@ import Sidebar from '../../components/Sidebar.vue'
 import TopNav from '../../components/common/TopNav.vue'
 import StatusCard from '../../components/common/StatusCard.vue'
 import ApiService from '../../services/ApiService.js'
-import * as echarts from 'echarts'
+import echarts from '../../utils/echarts'
 
 // 当前用户
 const adminUser = ref({ username: '' })
@@ -178,8 +178,7 @@ const initOrderTrendChart = () => {
       grid: {
         left: '3%',
         right: '4%',
-        bottom: '3%',
-        containLabel: true
+        bottom: '3%'
       },
       xAxis: {
         type: 'category',

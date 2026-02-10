@@ -101,31 +101,18 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { Key, User, Lock, Loading, View, Hide, Avatar, Phone, Message, Check } from '@element-plus/icons-vue'
-import { getUserApi, buildApiUrl, fetchApiEndpoints } from '../services/ApiMappingService.js'
+import { User, Lock, View, Hide, Avatar, Phone, Message, Check } from '@element-plus/icons-vue'
+import { API_BASE_URL } from '../services/ApiService.js'
+import { useUserStore } from '../store/user.js'
 
 const router = useRouter()
 const registerFormRef = ref(null)
 const loading = ref(false)
 const passwordVisible = ref(false)
 const currentStep = ref(0)
-
-// 获取用户API映射
-const userApi = getUserApi()
-
-// 组件挂载时只获取REGISTER和LOGIN字段
-onMounted(async () => {
-  try {
-    await Promise.all([
-      fetchApiEndpoints('user', 'REGISTER'),
-      fetchApiEndpoints('user', 'LOGIN')
-    ])
-  } catch (error) {
-    console.error('获取注册API映射失败:', error)
-  }
-})
+const userStore = useUserStore()
 
 const steps = [
   { title: '基本信息' },
@@ -243,15 +230,12 @@ const getCurrentStepProps = () => {
   }
 }
 
-
-
 // 提交注册
 const submitRegister = async () => {
   loading.value = true
   try {
     // 调用后端注册 API
-    const registerUrl = buildApiUrl(userApi.REGISTER)
-    const response = await fetch(registerUrl, {
+    const response = await fetch(`${API_BASE_URL}/user/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'
@@ -269,26 +253,9 @@ const submitRegister = async () => {
 
     if (data.success) {
       // 注册成功，自动登录
-      const loginUrl = buildApiUrl(userApi.LOGIN)
-      const loginResponse = await fetch(loginUrl, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          username: registerForm.username,
-          password: registerForm.password
-        })
-      })
+      const success = await userStore.login(registerForm.username, registerForm.password)
 
-      const loginData = await loginResponse.json()
-
-      if (loginData.success) {
-        // 保存JWT token到本地存储
-        if (loginData.token) {
-          localStorage.setItem('userToken', loginData.token)
-        }
-
+      if (success) {
         // 进入完成步骤
         currentStep.value++
 

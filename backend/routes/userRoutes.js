@@ -1,9 +1,12 @@
 import express from 'express';
-const router = express.Router();
 import pool from '../config/db.js';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
+// 用户方案接口
+import { userAuth } from '../middleware/auth.js';
+
 const saltRounds = 10;
+const router = express.Router();
 
 // JWT 密钥
 const JWT_SECRET = 'your-secret-key';
@@ -47,12 +50,17 @@ router.post('/login', async (req, res) => {
     const { username, password } = req.body;
 
     // 查找用户（只查询必要字段）
-    const [users] = await pool.execute('SELECT user_id, username, nickname, phone, email, password, registration_time FROM user WHERE username = ?', [username]);
+    const [users] = await pool.execute('SELECT user_id, username, nickname, phone, email, password, status, registration_time FROM user WHERE username = ?', [username]);
     if (users.length === 0) {
       return res.json({ success: false, message: '用户名或密码错误' });
     }
 
     const user = users[0];
+
+    // 检查用户状态
+    if (user.status === '禁用') {
+      return res.json({ success: false, message: '账号已被禁用，请联系管理员' });
+    }
 
     // 验证密码
     const passwordMatch = await bcrypt.compare(password, user.password);
@@ -209,10 +217,10 @@ router.post('/reset-password', async (req, res) => {
 });
 
 // 硬件相关接口
-router.get('/hardware', async (req, res) => {
+router.get('/hardware', userAuth, async (req, res) => {
   try {
-    // 只返回必要字段
-    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id FROM hardware_info');
+    // 只返回必要字段，过滤下架状态的硬件
+    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, stock, category_id FROM hardware_info WHERE status = ?', ['online']);
     res.json(rows);
   } catch (error) {
     console.error('获取硬件列表失败:', error);
@@ -220,11 +228,11 @@ router.get('/hardware', async (req, res) => {
   }
 });
 
-router.get('/hardware/:id', async (req, res) => {
+router.get('/hardware/:id', userAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    // 只返回必要字段
-    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id FROM hardware_info WHERE hardware_id = ?', [id]);
+    // 只返回必要字段，过滤下架状态的硬件
+    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id FROM hardware_info WHERE hardware_id = ? AND status = ?', [id, 'online']);
     res.json(rows[0]);
   } catch (error) {
     console.error('获取硬件详情失败:', error);
@@ -233,7 +241,7 @@ router.get('/hardware/:id', async (req, res) => {
 });
 
 // 硬件分类接口
-router.get('/categories', async (req, res) => {
+router.get('/categories', userAuth, async (req, res) => {
   try {
     // 只返回必要字段
     const [rows] = await pool.execute('SELECT category_id, category_name, description FROM hardware_category');
@@ -243,9 +251,6 @@ router.get('/categories', async (req, res) => {
     res.status(500).json({ error: '服务器错误' });
   }
 });
-
-// 用户方案接口
-import { userAuth } from '../middleware/auth.js';
 
 // 保存方案接口 - 修改为提交到订单表
 router.post('/plans', userAuth, async (req, res) => {
@@ -302,7 +307,7 @@ router.post('/plans', userAuth, async (req, res) => {
 });
 
 // 方案相关接口
-router.get('/plans', async (req, res) => {
+router.get('/plans', userAuth, async (req, res) => {
   try {
     // 只返回必要字段
     const [rows] = await pool.execute('SELECT plan_id, plan_name, description, total_price, tags FROM assembly_plan');
@@ -313,7 +318,7 @@ router.get('/plans', async (req, res) => {
   }
 });
 
-router.get('/plans/:id', async (req, res) => {
+router.get('/plans/:id', userAuth, async (req, res) => {
   try {
     const { id } = req.params;
     // 只返回必要字段
@@ -326,13 +331,9 @@ router.get('/plans/:id', async (req, res) => {
 });
 
 // 订单相关接口 - 只返回用户自己的订单
-router.get('/orders', async (req, res) => {
+router.get('/orders', userAuth, async (req, res) => {
   try {
-    const { userId } = req.headers;
-
-    if (!userId) {
-      return res.status(401).json({ error: '请提供用户ID' });
-    }
+    const user_id = req.user.user_id;
 
     // 只返回用户自己的订单，且只返回必要字段
     const [rows] = await pool.execute(`
@@ -340,7 +341,7 @@ router.get('/orders', async (req, res) => {
       FROM orders o 
       LEFT JOIN order_status os ON o.status_id = os.status_id
       WHERE o.user_id = ?
-    `, [userId]);
+    `, [user_id]);
     res.json(rows);
   } catch (error) {
     console.error('获取订单列表失败:', error);
@@ -348,14 +349,10 @@ router.get('/orders', async (req, res) => {
   }
 });
 
-router.get('/orders/:id', async (req, res) => {
+router.get('/orders/:id', userAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    const { userId } = req.headers;
-
-    if (!userId) {
-      return res.status(401).json({ error: '请提供用户ID' });
-    }
+    const user_id = req.user.user_id;
 
     // 只返回用户自己的订单详情，且只返回必要字段
     const [rows] = await pool.execute(`
@@ -363,7 +360,7 @@ router.get('/orders/:id', async (req, res) => {
       FROM orders o 
       LEFT JOIN order_status os ON o.status_id = os.status_id
       WHERE o.order_id = ? AND o.user_id = ?
-    `, [id, userId]);
+    `, [id, user_id]);
 
     if (rows.length === 0) {
       return res.status(404).json({ error: '订单不存在或无权访问' });

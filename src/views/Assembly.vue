@@ -129,6 +129,7 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { API_BASE_URL } from '../services/ApiService.js'
 import Header from '../components/Header.vue'
 
 const router = useRouter()
@@ -153,9 +154,6 @@ const selectedHardwares = ref({
   powerSupply: null,
   case: null
 })
-
-// API基础URL
-const API_BASE_URL = 'http://localhost:3001/api'
 
 // 获取JWT token
 const getToken = () => {

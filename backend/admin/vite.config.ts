@@ -10,7 +10,7 @@ export default defineConfig({
     vue(),
     AutoImport({
       resolvers: [ElementPlusResolver()],
-      imports: ['vue'],
+      imports: ['vue', 'vue-router'],
       dts: 'src/auto-imports.d.ts'
     }),
     Components({
@@ -34,7 +34,11 @@ export default defineConfig({
       output: {
         manualChunks: {
           // 将Vue核心依赖打包成一个chunk
-          vue: ['vue', 'vue-router']
+          vue: ['vue', 'vue-router'],
+          // 将Element Plus打包成一个chunk
+          element: ['element-plus'],
+          // 将ECharts打包成一个chunk
+          echarts: ['echarts']
         }
       }
     },

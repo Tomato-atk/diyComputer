@@ -5,23 +5,37 @@
 
 
     <div class="container">
+      <!-- 加载状态 -->
+      <div v-if="loading" class="loading-container">
+        <div class="loading-spinner"></div>
+        <p>加载中...</p>
+      </div>
+
+      <!-- 错误状态 -->
+      <div v-else-if="error" class="error-container">
+        <div class="error-icon">!</div>
+        <h3>加载失败</h3>
+        <p>{{ error }}</p>
+        <button class="btn-primary" @click="getPlanDetail">重试</button>
+      </div>
+
       <!-- 方案详情 -->
-      <div class="detail-content">
+      <div v-else-if="plan" class="detail-content">
         <!-- 方案基本信息 -->
         <div class="plan-basic">
           <div class="plan-header">
-            <h2>{{ plan?.name }}</h2>
+            <h2>{{ plan.name }}</h2>
             <div class="plan-tags">
-              <span v-for="(tag, index) in plan?.tags" :key="index" class="tag">{{ tag }}</span>
+              <span v-for="(tag, index) in plan.tags" :key="index" class="tag">{{ tag }}</span>
             </div>
           </div>
-          <p class="plan-description">{{ plan?.description }}</p>
+          <p class="plan-description">{{ plan.description }}</p>
           <div class="plan-meta">
-            <span class="meta-item" v-if="plan?.isOfficial"><i class="el-icon-flag"></i> 官方方案</span>
-            <span class="meta-item" v-if="plan?.isRecommended"><i class="el-icon-star"></i> 精选推荐</span>
+            <span class="meta-item" v-if="plan.isOfficial"><i class="el-icon-flag"></i> 官方方案</span>
+            <span class="meta-item" v-if="plan.isRecommended"><i class="el-icon-star"></i> 精选推荐</span>
           </div>
           <div class="plan-price">
-            总价: ¥{{ plan?.totalPrice }}
+            总价: ¥{{ plan.totalPrice }}
           </div>
           <div class="plan-actions">
             <button class="btn-primary" @click="reusePlan">一键复用</button>
@@ -35,12 +49,8 @@
         <div class="hardware-list">
           <h3>硬件配置</h3>
           <div class="hardware-items">
-            <div 
-              v-for="item in planHardwares" 
-              :key="item.id"
-              class="hardware-item"
-              @click="goToHardwareDetail(item.id)"
-            >
+            <div v-for="item in planHardwares" :key="item.id" class="hardware-item"
+              @click="goToHardwareDetail(item.id)">
               <div class="hardware-image">
                 <img :src="item.imageUrl" :alt="item.model">
               </div>
@@ -50,6 +60,9 @@
                 <span class="hardware-price">¥{{ item.price }}</span>
               </div>
             </div>
+            <div v-if="planHardwares.length === 0" class="no-hardware">
+              <p>暂无硬件配置信息</p>
+            </div>
           </div>
         </div>
 
@@ -58,18 +71,25 @@
           <h3>方案对比</h3>
           <p>选择其他方案进行对比，帮助您做出更明智的选择</p>
           <div class="compare-list">
-            <div 
-              v-for="otherPlan in otherPlans" 
-              :key="otherPlan.id"
-              class="compare-item"
-              @click="compareWithPlan(otherPlan.id)"
-            >
+            <div v-for="otherPlan in otherPlans" :key="otherPlan.id" class="compare-item"
+              @click="compareWithPlan(otherPlan.id)">
               <h4>{{ otherPlan.name }}</h4>
               <p class="compare-description">{{ otherPlan.description }}</p>
               <span class="compare-price">¥{{ otherPlan.totalPrice }}</span>
             </div>
+            <div v-if="otherPlans.length === 0" class="no-compare">
+              <p>暂无其他方案</p>
+            </div>
           </div>
         </div>
+      </div>
+
+      <!-- 方案不存在 -->
+      <div v-else class="not-found-container">
+        <div class="not-found-icon">?</div>
+        <h3>方案不存在</h3>
+        <p>未找到指定的方案信息</p>
+        <router-link to="/assembly" class="btn-primary">返回选配</router-link>
       </div>
     </div>
   </div>
@@ -78,6 +98,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { API_BASE_URL } from '../services/ApiService.js'
 import Header from '../components/Header.vue'
 
 const route = useRoute()
@@ -87,106 +108,129 @@ const planId = ref(parseInt(route.params.id))
 const plan = ref(null)
 const planHardwares = ref([])
 const otherPlans = ref([])
-
-// 模拟硬件数据
-const hardwares = ref([
-  // CPU
-  { id: 1, categoryId: 1, brand: 'Intel', model: 'i5-12400', parameters: '10核心12线程', price: 1299, stock: 50, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 2, categoryId: 1, brand: 'AMD', model: 'Ryzen 5 5600X', parameters: '6核心12线程', price: 1399, stock: 40, imageUrl: 'https://via.placeholder.com/100' },
-  // 主板
-  { id: 3, categoryId: 2, brand: '华硕', model: 'ROG Strix B660', parameters: '支持Intel 12代CPU', price: 1299, stock: 30, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 4, categoryId: 2, brand: '微星', model: 'MPG B550', parameters: '支持AMD Ryzen CPU', price: 999, stock: 25, imageUrl: 'https://via.placeholder.com/100' },
-  // 显卡
-  { id: 5, categoryId: 3, brand: 'NVIDIA', model: 'RTX 3060', parameters: '12GB GDDR6', price: 2499, stock: 20, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 6, categoryId: 3, brand: 'AMD', model: 'RX 6600 XT', parameters: '8GB GDDR6', price: 2199, stock: 15, imageUrl: 'https://via.placeholder.com/100' },
-  // 内存
-  { id: 7, categoryId: 4, brand: '金士顿', model: 'Fury Beast 16GB', parameters: 'DDR4 3600MHz', price: 399, stock: 60, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 8, categoryId: 4, brand: '芝奇', model: 'Trident Z RGB 16GB', parameters: 'DDR4 3600MHz', price: 499, stock: 45, imageUrl: 'https://via.placeholder.com/100' },
-  // 硬盘
-  { id: 9, categoryId: 5, brand: '三星', model: '970 EVO Plus 500GB', parameters: 'NVMe SSD', price: 499, stock: 55, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 10, categoryId: 5, brand: '西部数据', model: 'Black SN750 500GB', parameters: 'NVMe SSD', price: 449, stock: 50, imageUrl: 'https://via.placeholder.com/100' },
-  // 电源
-  { id: 11, categoryId: 6, brand: '长城', model: 'G7 650W', parameters: '金牌认证', price: 499, stock: 35, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 12, categoryId: 6, brand: '航嘉', model: 'WD650K 650W', parameters: '金牌认证', price: 449, stock: 30, imageUrl: 'https://via.placeholder.com/100' },
-  // 机箱
-  { id: 13, categoryId: 7, brand: 'NZXT', model: 'H510 Flow', parameters: '中塔机箱', price: 599, stock: 20, imageUrl: 'https://via.placeholder.com/100' },
-  { id: 14, categoryId: 7, brand: '安钛克', model: 'P120 Flow', parameters: '中塔机箱', price: 399, stock: 25, imageUrl: 'https://via.placeholder.com/100' }
-])
-
-// 模拟方案数据
-const plans = ref([
-  {
-    id: 1,
-    name: '办公娱乐入门版',
-    tags: ['办公', '娱乐', '入门'],
-    description: '适合日常办公、网页浏览和轻度游戏',
-    totalPrice: 3999,
-    isOfficial: true,
-    isRecommended: true,
-    hardwareIds: [1, 3, 5, 7, 9, 11, 13]
-  },
-  {
-    id: 2,
-    name: '游戏性能版',
-    tags: ['游戏', '性能', '主流'],
-    description: '适合主流游戏和创意设计',
-    totalPrice: 6999,
-    isOfficial: true,
-    isRecommended: true,
-    hardwareIds: [2, 4, 6, 8, 10, 12, 14]
-  },
-  {
-    id: 3,
-    name: '发烧旗舰版',
-    tags: ['发烧', '旗舰', '高性能'],
-    description: '适合大型游戏和专业设计',
-    totalPrice: 12999,
-    isOfficial: true,
-    isRecommended: true,
-    hardwareIds: [2, 4, 6, 8, 10, 12, 14]
-  }
-])
+const loading = ref(true)
+const error = ref(null)
 
 // 获取方案详情
-const getPlanDetail = () => {
-  plan.value = plans.value.find(p => p.id === planId.value)
-  if (plan.value) {
-    getPlanHardwares()
-    getOtherPlans()
+const getPlanDetail = async () => {
+  loading.value = true
+  error.value = null
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/plans/${planId.value}`)
+    if (!response.ok) {
+      throw new Error('获取方案详情失败')
+    }
+
+    const data = await response.json()
+    if (data.success) {
+      plan.value = data.data
+      getPlanHardwares()
+      getOtherPlans()
+    } else {
+      throw new Error(data.message || '获取方案详情失败')
+    }
+  } catch (err) {
+    error.value = err.message
+    console.error('获取方案详情失败:', err)
+  } finally {
+    loading.value = false
   }
 }
 
 // 获取方案包含的硬件
-const getPlanHardwares = () => {
-  if (plan.value && plan.value.hardwareIds) {
-    planHardwares.value = plan.value.hardwareIds.map(id => {
-      return hardwares.value.find(h => h.id === id)
-    }).filter(Boolean)
+const getPlanHardwares = async () => {
+  if (!plan.value || !plan.value.hardwareIds) return
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/plans/${planId.value}/hardware`)
+    if (response.ok) {
+      const data = await response.json()
+      if (data.success) {
+        planHardwares.value = data.data
+      }
+    } else {
+      // 如果方案硬件API不存在，使用备用方案
+      getPlanHardwaresFallback()
+    }
+  } catch (err) {
+    console.error('获取方案硬件失败:', err)
+    // 使用备用方案
+    getPlanHardwaresFallback()
+  }
+}
+
+// 备用方案：根据硬件ID获取硬件详情
+const getPlanHardwaresFallback = async () => {
+  if (!plan.value || !plan.value.hardwareIds) return
+
+  try {
+    const hardwarePromises = plan.value.hardwareIds.map(id =>
+      fetch(`${API_BASE_URL}/hardware/${id}`).then(res => res.json())
+    )
+
+    const results = await Promise.all(hardwarePromises)
+    planHardwares.value = results
+      .filter(result => result.success)
+      .map(result => result.data)
+  } catch (err) {
+    console.error('获取方案硬件备用方案失败:', err)
   }
 }
 
 // 获取其他方案（用于对比）
-const getOtherPlans = () => {
-  otherPlans.value = plans.value.filter(p => p.id !== planId.value).slice(0, 3)
+const getOtherPlans = async () => {
+  try {
+    const response = await fetch(`${API_BASE_URL}/plans`)
+    if (response.ok) {
+      const data = await response.json()
+      if (data.success) {
+        otherPlans.value = data.data
+          .filter(p => p.id !== planId.value)
+          .slice(0, 3)
+      }
+    }
+  } catch (err) {
+    console.error('获取其他方案失败:', err)
+  }
 }
 
 // 一键复用方案
-const reusePlan = () => {
-  // 模拟复用功能
-  alert('方案已成功复用！')
-  router.push('/assembly')
+const reusePlan = async () => {
+  if (!plan.value) return
+
+  try {
+    // 这里可以实现真正的复用逻辑
+    // 例如调用API或存储到localStorage
+    alert('方案已成功复用！')
+    router.push('/assembly')
+  } catch (err) {
+    console.error('复用方案失败:', err)
+    alert('复用方案失败，请稍后重试')
+  }
 }
 
 // 分享方案
 const sharePlan = () => {
-  // 模拟分享功能
-  alert('方案分享链接已复制到剪贴板！')
+  try {
+    // 模拟分享功能
+    alert('方案分享链接已复制到剪贴板！')
+  } catch (err) {
+    console.error('分享方案失败:', err)
+  }
 }
 
 // 收藏方案
-const collectPlan = () => {
-  // 模拟收藏功能
-  alert('方案已成功收藏！')
+const collectPlan = async () => {
+  if (!plan.value) return
+
+  try {
+    // 这里可以实现真正的收藏逻辑
+    alert('方案已成功收藏！')
+  } catch (err) {
+    console.error('收藏方案失败:', err)
+    alert('收藏方案失败，请稍后重试')
+  }
 }
 
 // 跳转到硬件详情
@@ -196,8 +240,12 @@ const goToHardwareDetail = (id) => {
 
 // 与其他方案对比
 const compareWithPlan = (otherPlanId) => {
-  // 模拟方案对比功能
-  alert(`已添加方案 ${otherPlanId} 到对比列表！`)
+  try {
+    // 模拟方案对比功能
+    alert(`已添加方案 ${otherPlanId} 到对比列表！`)
+  } catch (err) {
+    console.error('添加方案对比失败:', err)
+  }
 }
 
 // 组件挂载时获取方案详情
@@ -232,7 +280,7 @@ onMounted(() => {
 .detail-content {
   background-color: #fff;
   border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
   padding: 40px;
   margin-bottom: 60px;
 }
@@ -334,7 +382,7 @@ onMounted(() => {
 
 .hardware-item:hover {
   transform: translateY(-5px);
-  box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
 }
 
 .hardware-image {
@@ -404,7 +452,7 @@ onMounted(() => {
 
 .compare-item:hover {
   transform: translateY(-5px);
-  box-shadow: 0 5px 20px rgba(0,0,0,0.1);
+  box-shadow: 0 5px 20px rgba(0, 0, 0, 0.1);
 }
 
 .compare-item h4 {
@@ -463,10 +511,150 @@ onMounted(() => {
   transform: translateY(-2px);
 }
 
+/* 加载状态 */
+.loading-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 500px;
+  padding: 40px;
+  text-align: center;
+}
+
+.loading-spinner {
+  width: 60px;
+  height: 60px;
+  border: 4px solid #f3f3f3;
+  border-top: 4px solid #409eff;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-bottom: 20px;
+}
+
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+/* 错误状态 */
+.error-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 500px;
+  padding: 40px;
+  text-align: center;
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.error-icon {
+  width: 80px;
+  height: 80px;
+  background-color: #f56c6c;
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  font-weight: bold;
+  margin-bottom: 20px;
+}
+
+.error-container h3 {
+  font-size: 24px;
+  margin-bottom: 10px;
+  color: #333;
+}
+
+.error-container p {
+  font-size: 16px;
+  color: #666;
+  margin-bottom: 30px;
+}
+
+/* 方案不存在 */
+.not-found-container {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 500px;
+  padding: 40px;
+  text-align: center;
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.not-found-icon {
+  width: 80px;
+  height: 80px;
+  background-color: #909399;
+  color: #fff;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 48px;
+  font-weight: bold;
+  margin-bottom: 20px;
+}
+
+.not-found-container h3 {
+  font-size: 24px;
+  margin-bottom: 10px;
+  color: #333;
+}
+
+.not-found-container p {
+  font-size: 16px;
+  color: #666;
+  margin-bottom: 30px;
+}
+
+/* 无硬件配置 */
+.no-hardware {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 60px 20px;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+  color: #999;
+  font-size: 16px;
+}
+
+/* 无对比方案 */
+.no-compare {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 40px 20px;
+  background-color: #f9f9f9;
+  border-radius: 8px;
+  color: #999;
+  font-size: 16px;
+}
+
 /* 响应式设计 */
 @media (max-width: 1200px) {
   .hardware-items {
     grid-template-columns: repeat(2, 1fr);
+  }
+
+  .loading-container,
+  .error-container,
+  .not-found-container {
+    min-height: 400px;
+    padding: 30px;
   }
 }
 
@@ -474,37 +662,56 @@ onMounted(() => {
   .detail-content {
     padding: 20px;
   }
-  
+
   .plan-header h2 {
     font-size: 24px;
   }
-  
+
   .plan-price {
     font-size: 28px;
   }
-  
+
   .plan-actions {
     flex-direction: column;
   }
-  
+
   .btn-primary,
   .btn-secondary {
     width: 100%;
     text-align: center;
   }
-  
+
   .hardware-items {
     grid-template-columns: 1fr;
   }
-  
+
   .hardware-item {
     flex-direction: column;
     align-items: center;
     text-align: center;
   }
-  
+
   .compare-list {
     grid-template-columns: 1fr;
+  }
+
+  .loading-container,
+  .error-container,
+  .not-found-container {
+    min-height: 300px;
+    padding: 20px;
+  }
+
+  .error-icon,
+  .not-found-icon {
+    width: 60px;
+    height: 60px;
+    font-size: 36px;
+  }
+
+  .error-container h3,
+  .not-found-container h3 {
+    font-size: 20px;
   }
 }
 </style>

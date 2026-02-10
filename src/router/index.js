@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useUserStore } from '../store/user.js'
 
 const routes = [
   {
@@ -29,19 +30,19 @@ const routes = [
     path: '/login',
     name: 'Login',
     component: () => import('../views/Login.vue'),
-    meta: { title: '用户登录' }
+    meta: { title: '用户登录', requiresAuth: false }
   },
   {
     path: '/register',
     name: 'Register',
     component: () => import('../views/Register.vue'),
-    meta: { title: '用户注册' }
+    meta: { title: '用户注册', requiresAuth: false }
   },
   {
     path: '/forgot-password',
     name: 'ForgotPassword',
     component: () => import('../views/ForgotPassword.vue'),
-    meta: { title: '忘记密码' }
+    meta: { title: '忘记密码', requiresAuth: false }
   }
 ]
 
@@ -50,11 +51,17 @@ const router = createRouter({
   routes
 })
 
-// 路由守卫，设置页面标题
+// 路由守卫，设置页面标题和检查认证状态
 router.beforeEach((to, from, next) => {
+  // 设置页面标题
   if (to.meta.title) {
     document.title = to.meta.title
   }
+  
+  // 初始化用户状态
+  const userStore = useUserStore()
+  userStore.init()
+  
   next()
 })
 

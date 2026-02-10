@@ -8,6 +8,10 @@ const router = express.Router();
 // JWT 密钥
 const JWT_SECRET = 'your-secret-key';
 
+router.get('/test', (req, res) => {
+  res.json({ message: '管理员测试接口' });
+});
+
 // 管理员登录接口
 router.post('/login', async (req, res) => {
   try {
@@ -83,8 +87,6 @@ router.put('/users/:id', adminAuth, async (req, res) => {
     res.status(500).json({ error: '服务器错误' });
   }
 });
-
-
 
 // 硬件管理接口
 router.get('/hardware', adminAuth, async (req, res) => {

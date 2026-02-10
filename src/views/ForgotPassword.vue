@@ -112,10 +112,9 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useRouter } from 'vue-router'
-import { Key, User, Message, Lock, Loading, View, Hide, Check, Phone } from '@element-plus/icons-vue'
-import { getUserApi, buildApiUrl, fetchApiEndpoints } from '../services/ApiMappingService.js'
+import { User, Message, Lock, View, Hide, Check, Phone } from '@element-plus/icons-vue'
 
 const router = useRouter()
 const forgotFormRef = ref(null)
@@ -123,22 +122,6 @@ const loading = ref(false)
 const sendingCode = ref(false)
 const passwordVisible = ref(false)
 const currentStep = ref(0)
-
-// 获取用户API映射
-const userApi = getUserApi()
-
-// 组件挂载时只获取需要的字段
-onMounted(async () => {
-  try {
-    await Promise.all([
-      fetchApiEndpoints('user', 'SEND_VERIFICATION_CODE'),
-      fetchApiEndpoints('user', 'VERIFY_VERIFICATION_CODE'),
-      fetchApiEndpoints('user', 'RESET_PASSWORD')
-    ])
-  } catch (error) {
-    console.error('获取忘记密码API映射失败:', error)
-  }
-})
 
 const steps = [
   { title: '验证身份' },
