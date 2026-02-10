@@ -362,15 +362,4 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 }
-
-@media (max-width: 768px) {
-  .main-content {
-    margin-left: 200px;
-    padding: 10px;
-  }
-
-  .stats-cards {
-    grid-template-columns: 1fr;
-  }
-}
 </style>

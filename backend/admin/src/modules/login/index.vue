@@ -296,7 +296,7 @@ const login = async () => {
 }
 
 /* 响应式设计 */
-@media (max-width: 992px) {
+@media (max-width: 1200px) {
   .login-wrapper {
     flex-direction: column;
     height: auto;
@@ -308,64 +308,6 @@ const login = async () => {
 
   .login-right {
     padding: 40px 20px;
-  }
-}
-
-@media (max-width: 768px) {
-  .login-container {
-    max-width: 100%;
-  }
-
-  .login-header h1 {
-    font-size: 20px;
-  }
-
-  .login-header p {
-    font-size: 12px;
-  }
-
-  .left-content h2 {
-    font-size: 24px;
-  }
-
-  .left-content p {
-    font-size: 14px;
-  }
-
-  .logo-icon {
-    width: 80px;
-    height: 80px;
-    font-size: 40px;
-  }
-
-  .login-btn {
-    padding: 10px;
-    font-size: 14px;
-  }
-}
-
-@media (max-width: 480px) {
-  .login-wrapper {
-    max-width: 95%;
-  }
-
-  .login-left,
-  .login-right {
-    padding: 30px 20px;
-  }
-
-  .login-header h1 {
-    font-size: 18px;
-  }
-
-  .left-content h2 {
-    font-size: 20px;
-  }
-
-  .logo-icon {
-    width: 60px;
-    height: 60px;
-    font-size: 30px;
   }
 }
 </style>

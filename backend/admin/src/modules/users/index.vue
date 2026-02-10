@@ -253,6 +253,8 @@ onMounted(() => {
   flex: 1;
   margin-left: 250px;
   padding: 20px;
+  min-width: 0;
+  /* 确保flex子元素能够收缩 */
 }
 
 /* 搜索和筛选 */
@@ -260,6 +262,7 @@ onMounted(() => {
   display: flex;
   gap: 20px;
   margin-bottom: 20px;
+  align-items: center;
 }
 
 .search-input {
@@ -314,24 +317,14 @@ onMounted(() => {
 
 /* 响应式设计 */
 @media (max-width: 1200px) {
-  .main-content {
-    margin-left: 200px;
-  }
-
   .search-filter {
-    flex-direction: column;
+    flex-wrap: wrap;
   }
 
   .search-input,
   .filter-select {
-    width: 100%;
-  }
-}
-
-@media (max-width: 768px) {
-  .main-content {
-    margin-left: 0;
-    padding: 10px;
+    flex: 1;
+    min-width: 200px;
   }
 }
 </style>

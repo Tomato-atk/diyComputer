@@ -50,7 +50,7 @@ const logout = () => {
   // 清除浏览器历史记录，使用 replace 方法确保用户不能通过后退按钮回到页面
   router.replace('/login')
   
-  // 可选：添加额外的历史记录清理，确保用户无法通过任何方式回到之前的页面
+  // 添加额外的历史记录清理，确保用户无法通过任何方式回到之前的页面
   window.history.pushState(null, '', '/admin/login')
   window.history.back()
   window.history.forward()
@@ -103,7 +103,6 @@ onMounted(() => {
 .menu-item:hover,
 .menu-item.active {
   background-color: #555;
-  border-left: 4px solid #f00;
 }
 
 .menu-item i {
@@ -114,44 +113,5 @@ onMounted(() => {
   margin-top: 20px;
   border-top: 1px solid #555;
   padding-top: 20px;
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-  .sidebar {
-    width: 200px;
-  }
-}
-
-@media (max-width: 480px) {
-  .sidebar {
-    width: 100%;
-    height: auto;
-    position: relative;
-  }
-  
-  .sidebar-menu {
-    display: flex;
-    overflow-x: auto;
-    padding: 10px 0;
-  }
-  
-  .menu-item {
-    white-space: nowrap;
-    border-left: none;
-    border-bottom: 4px solid transparent;
-  }
-  
-  .menu-item:hover,
-  .menu-item.active {
-    border-left: none;
-    border-bottom: 4px solid #f00;
-  }
-  
-  .menu-item.logout {
-    border-top: none;
-    margin-top: 0;
-    padding-top: 15px;
-  }
 }
 </style>

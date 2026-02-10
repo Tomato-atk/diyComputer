@@ -536,25 +536,4 @@ const handleCurrentChange = (current) => {
     margin: 5px 0;
   }
 }
-
-@media (max-width: 768px) {
-  .detail-item {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .detail-label {
-    width: 100%;
-    margin-bottom: 5px;
-  }
-
-  .hardware-item {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-
-  .hardware-quantity {
-    margin: 5px 0;
-  }
-}
 </style>
