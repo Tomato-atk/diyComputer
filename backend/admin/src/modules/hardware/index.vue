@@ -10,11 +10,7 @@
 
       <!-- 搜索和筛选 -->
       <div class="search-filter">
-        <el-input v-model="searchQuery" placeholder="搜索硬件型号或品牌" class="search-input">
-          <template #append>
-            <el-button @click="searchHardware"><i class="el-icon-search"></i></el-button>
-          </template>
-        </el-input>
+        <el-input v-model="searchQuery" placeholder="搜索硬件型号或品牌" class="search-input" clearable />
         <el-select v-model="categoryFilter" placeholder="筛选分类" class="filter-select">
           <el-option label="全部" value=""></el-option>
           <el-option v-for="category in categories" :key="category.id || category.name" :label="category.name"
@@ -40,9 +36,9 @@
 
       <!-- 硬件列表 -->
       <div class="hardware-table" v-if="!error">
-        <el-table v-loading="loading" :data="filteredHardwares" style="width: 100%">
+        <el-table v-if="!loading && paginatedHardwares.length > 0" v-loading="loading" :data="paginatedHardwares"
+          style="width: 100%">
           <el-table-column prop="id" label="硬件ID" width="80"></el-table-column>
-
           <el-table-column prop="model" label="型号"></el-table-column>
           <el-table-column prop="brand" label="品牌" width="100"></el-table-column>
           <el-table-column prop="categoryId" label="分类" width="100">
@@ -74,12 +70,16 @@
             </template>
           </el-table-column>
         </el-table>
+        <!-- 没有硬件时的提示 -->
+        <div v-else-if="!loading && paginatedHardwares.length === 0" class="no-hardwares">
+          <el-empty description="暂无硬件数据" />
+        </div>
       </div>
 
       <!-- 分页 -->
       <div class="pagination">
-        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="hardwares.length" :page-size="pageSize"
-          :current-page="currentPage" @size-change="handleSizeChange"
+        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="filteredHardwares.length"
+          :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange"
           @current-change="handleCurrentChange"></el-pagination>
       </div>
 
@@ -147,24 +147,17 @@ const error = ref('')
 // 从API获取硬件分类数据
 const fetchCategories = async () => {
   try {
-    console.log('请求硬件分类数据')
     const data = await ApiService.getCategories()
-    console.log('获取到的硬件分类数据:', data)
 
-    // 确保数据是数组格式
-    if (Array.isArray(data)) {
-      categories.value = data
-    } else {
-      // 兼容后端返回的格式
-      categories.value = data.data || []
-    }
-
-    console.log('硬件分类数据加载成功，共', categories.value.length, '个分类')
+    // 确保数据是数组格式并进行字段映射
+    const rawCategories = Array.isArray(data) ? data : (data.data || [])
+    categories.value = rawCategories.map(category => ({
+      id: category.category_id || category.id,
+      name: category.category_name || category.name,
+      description: category.description
+    }))
   } catch (err) {
     error.value = '获取硬件分类数据失败: ' + err.message
-    console.error('获取硬件分类数据失败:', err)
-    // 直接显示失败，不使用模拟数据
-    categories.value = []
   }
 }
 
@@ -173,23 +166,11 @@ const fetchHardwares = async () => {
   loading.value = true
   error.value = ''
   try {
-    console.log('请求硬件数据')
     const data = await ApiService.getHardwares()
-    console.log('获取到的硬件数据:', data)
-
     // 确保数据是数组格式
-    if (Array.isArray(data)) {
-      hardwares.value = data
-    } else {
-      // 兼容后端返回的格式
-      hardwares.value = data.data || []
-    }
-
-    console.log('硬件数据加载成功，共', hardwares.value.length, '个硬件')
+    hardwares.value = Array.isArray(data) ? data : (data.data || [])
   } catch (err) {
     error.value = '获取硬件数据失败: ' + err.message
-    console.error('获取硬件数据失败:', err)
-    // 直接显示失败，不使用模拟数据
     hardwares.value = []
   } finally {
     loading.value = false
@@ -250,15 +231,17 @@ const filteredHardwares = computed(() => {
   return result
 })
 
+// 分页后的数据
+const paginatedHardwares = computed(() => {
+  const startIndex = (currentPage.value - 1) * pageSize.value
+  const endIndex = startIndex + pageSize.value
+  return filteredHardwares.value.slice(startIndex, endIndex)
+})
+
 // 获取分类名称
 const getCategoryName = (categoryId) => {
   const category = categories.value.find(c => c.id === categoryId)
   return category ? category.name : '未知'
-}
-
-// 搜索硬件
-const searchHardware = () => {
-  // 搜索逻辑已在computed中处理
 }
 
 // 添加硬件
@@ -294,42 +277,84 @@ const editHardware = (hardware) => {
 }
 
 // 保存硬件
-const saveHardware = () => {
+const saveHardware = async () => {
   if (hardwareFormRef.value) {
-    hardwareFormRef.value.validate((valid) => {
+    hardwareFormRef.value.validate(async (valid) => {
       if (valid) {
-        if (editingHardware.value) {
-          // 编辑现有硬件
-          Object.assign(editingHardware.value, hardwareForm.value)
-          alert('硬件编辑成功！')
-        } else {
-          // 添加新硬件
-          const newHardware = {
-            id: hardwares.value.length + 1,
-            ...hardwareForm.value
+        try {
+          if (editingHardware.value) {
+            // 编辑现有硬件
+            const updatedHardware = {
+              ...editingHardware.value,
+              ...hardwareForm.value
+            }
+            await ApiService.saveHardware(updatedHardware)
+            // 更新本地数据
+            Object.assign(editingHardware.value, hardwareForm.value)
+            alert('硬件编辑成功！')
+          } else {
+            // 添加新硬件
+            const newHardware = {
+              ...hardwareForm.value
+            }
+            const result = await ApiService.saveHardware(newHardware)
+            // 更新本地数据
+            if (result && result.data) {
+              hardwares.value.push(result.data)
+            } else {
+              // 如果后端没有返回完整数据，使用前端数据
+              newHardware.id = hardwares.value.length + 1
+              hardwares.value.push(newHardware)
+            }
+            alert('硬件添加成功！')
           }
-          hardwares.value.push(newHardware)
-          alert('硬件添加成功！')
+          hardwareDialogVisible.value = false
+        } catch (err) {
+          console.error('保存硬件失败:', err)
+          alert('保存硬件失败: ' + err.message)
         }
-        hardwareDialogVisible.value = false
       }
     })
   }
 }
 
 // 切换硬件状态
-const toggleHardwareStatus = (hardware) => {
-  hardware.status = hardware.status === 'online' ? 'offline' : 'online'
-  alert(`硬件 ${hardware.model} 已${hardware.status === 'online' ? '上架' : '下架'}`)
+const toggleHardwareStatus = async (hardware) => {
+  try {
+    // 准备更新的数据
+    const updatedHardware = {
+      ...hardware,
+      status: hardware.status === 'online' ? 'offline' : 'online'
+    }
+
+    // 调用API更新硬件状态
+    await ApiService.saveHardware(updatedHardware)
+
+    // 更新本地数据
+    hardware.status = updatedHardware.status
+    alert(`硬件 ${hardware.model} 已${hardware.status === 'online' ? '上架' : '下架'}`)
+  } catch (err) {
+    console.error('更新硬件状态失败:', err)
+    alert('更新硬件状态失败: ' + err.message)
+  }
 }
 
 // 删除硬件
-const deleteHardware = (hardware) => {
+const deleteHardware = async (hardware) => {
   if (confirm(`确定要删除硬件 ${hardware.model} 吗？`)) {
-    const index = hardwares.value.findIndex(h => h.id === hardware.id)
-    if (index !== -1) {
-      hardwares.value.splice(index, 1)
+    try {
+      // 调用API删除硬件
+      await ApiService.deleteHardware(hardware.id)
+
+      // 更新本地数据
+      const index = hardwares.value.findIndex(h => h.id === hardware.id)
+      if (index !== -1) {
+        hardwares.value.splice(index, 1)
+      }
       alert('硬件删除成功！')
+    } catch (err) {
+      console.error('删除硬件失败:', err)
+      alert('删除硬件失败: ' + err.message)
     }
   }
 }
@@ -348,8 +373,6 @@ onMounted(() => {
   fetchCategories()
   fetchHardwares()
 })
-
-
 </script>
 
 <style scoped>
@@ -389,12 +412,6 @@ onMounted(() => {
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   margin-bottom: 20px;
-}
-
-.hardware-thumbnail {
-  width: 50px;
-  height: 50px;
-  object-fit: contain;
 }
 
 /* 分页 */

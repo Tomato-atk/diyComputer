@@ -10,11 +10,7 @@
 
       <!-- 搜索和筛选 -->
       <div class="search-filter">
-        <el-input v-model="searchQuery" placeholder="搜索订单ID或用户" class="search-input">
-          <template #append>
-            <el-button @click="searchOrders"><i class="el-icon-search"></i></el-button>
-          </template>
-        </el-input>
+        <el-input v-model="searchQuery" placeholder="搜索订单ID或用户" class="search-input" clearable />
         <el-select v-model="statusFilter" placeholder="筛选状态" class="filter-select">
           <el-option label="全部" value=""></el-option>
           <el-option label="待处理" value="待处理"></el-option>
@@ -27,26 +23,18 @@
       </div>
 
       <!-- 错误信息显示 -->
-      <ErrorAlert
-        v-if="error"
-        :message="error"
-        @retry="fetchOrders"
-        @close="error = ''"
-      />
+      <ErrorAlert v-if="error" :message="error" @retry="fetchOrders" @close="error = ''" />
 
       <!-- 订单列表 -->
       <div class="orders-table" v-if="!error">
         <!-- 加载状态 -->
-        <Loading
-          v-if="loading"
-          :model-value="loading"
-          text="获取订单数据中..."
-        >
+        <Loading v-if="loading" :model-value="loading" text="获取订单数据中...">
           <div class="loading-placeholder">
             <!-- 占位内容，确保加载动画可见 -->
           </div>
         </Loading>
-        <el-table v-loading="loading" :data="filteredOrders" style="width: 100%" v-if="!loading && filteredOrders.length > 0">
+        <el-table v-loading="loading" :data="paginatedOrders" style="width: 100%"
+          v-if="!loading && filteredOrders.length > 0">
           <el-table-column prop="order_id" label="订单ID" width="100"></el-table-column>
           <el-table-column prop="user_id" label="用户ID" width="100"></el-table-column>
           <el-table-column prop="total_price" label="总价" width="120">
@@ -54,7 +42,11 @@
               ¥{{ scope.row.total_price }}
             </template>
           </el-table-column>
-          <el-table-column prop="order_time" label="下单时间"></el-table-column>
+          <el-table-column label="下单时间">
+            <template #default="scope">
+              {{ formatDateTime(scope.row.order_time) }}
+            </template>
+          </el-table-column>
           <el-table-column prop="status_name" label="状态" width="120">
             <template #default="scope">
               <el-tag :type="getStatusType(scope.row.status_name)">
@@ -66,7 +58,8 @@
             <template #default="scope">
               <el-button size="small" @click="viewOrder(scope.row)">查看</el-button>
               <el-button size="small" type="primary" @click="updateOrderStatus(scope.row)">更新状态</el-button>
-              <el-button size="small" type="danger" @click="cancelOrder(scope.row)" v-if="scope.row.status_name === '待处理'">取消订单</el-button>
+              <el-button size="small" type="danger" @click="cancelOrder(scope.row)"
+                v-if="scope.row.status_name === '待处理'">取消订单</el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -78,22 +71,13 @@
 
       <!-- 分页 -->
       <div v-if="!error && filteredOrders.length > 0" class="pagination">
-        <el-pagination
-          layout="total, sizes, prev, pager, next, jumper"
-          :total="filteredOrders.length"
-          :page-size="pageSize"
-          :current-page="currentPage"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        ></el-pagination>
+        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="filteredOrders.length"
+          :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange"
+          @current-change="handleCurrentChange"></el-pagination>
       </div>
 
       <!-- 订单详情对话框 -->
-      <el-dialog
-        v-model="orderDetailVisible"
-        title="订单详情"
-        width="700px"
-      >
+      <el-dialog v-model="orderDetailVisible" title="订单详情" width="700px">
         <div v-if="selectedOrder" class="order-detail">
           <div class="detail-section">
             <h4>订单信息</h4>
@@ -111,7 +95,7 @@
             </div>
             <div class="detail-item">
               <span class="detail-label">订单时间:</span>
-              <span class="detail-value">{{ selectedOrder.order_time }}</span>
+              <span class="detail-value">{{ formatDateTime(selectedOrder.order_time) }}</span>
             </div>
             <div class="detail-item">
               <span class="detail-label">状态:</span>
@@ -159,17 +143,14 @@
       </el-dialog>
 
       <!-- 更新订单状态对话框 -->
-      <el-dialog
-        v-model="updateStatusVisible"
-        title="更新订单状态"
-        width="400px"
-      >
+      <el-dialog v-model="updateStatusVisible" title="更新订单状态" width="400px">
         <div v-if="selectedOrder" class="update-status">
           <p>当前状态: {{ selectedOrder.status_name }}</p>
           <el-form :model="statusForm" label-width="80px">
             <el-form-item label="新状态">
               <el-select v-model="statusForm.status_id" placeholder="请选择新状态">
-                <el-option v-for="status in orderStatuses" :key="status.status_id" :label="status.status_name" :value="status.status_id"></el-option>
+                <el-option v-for="status in orderStatuses" :key="status.status_id" :label="status.status_name"
+                  :value="status.status_id"></el-option>
               </el-select>
             </el-form-item>
           </el-form>
@@ -217,19 +198,10 @@ const fetchOrders = async () => {
   error.value = ''
   try {
     const data = await ApiService.getOrders()
-    
     // 确保数据是数组格式
-    if (Array.isArray(data)) {
-      orders.value = data
-    } else {
-      // 兼容后端返回的格式
-      orders.value = data.data || []
-    }
-    
+    orders.value = Array.isArray(data) ? data : (data.data || [])
   } catch (err) {
     error.value = '获取订单数据失败: ' + err.message
-    console.error('获取订单数据失败:', err)
-    // 直接显示失败，不使用模拟数据
     orders.value = []
   } finally {
     loading.value = false
@@ -256,22 +228,29 @@ const statusForm = ref({
 // 筛选订单
 const filteredOrders = computed(() => {
   let result = orders.value
-  
+
   // 按搜索关键词筛选
   if (searchQuery.value) {
     const query = searchQuery.value.toLowerCase()
-    result = result.filter(order => 
+    result = result.filter(order =>
       order.order_id.toString().includes(query) ||
       order.user_id.toString().includes(query)
     )
   }
-  
+
   // 按状态筛选
   if (statusFilter.value) {
     result = result.filter(order => order.status_name === statusFilter.value)
   }
-  
+
   return result
+})
+
+// 分页后的数据
+const paginatedOrders = computed(() => {
+  const startIndex = (currentPage.value - 1) * pageSize.value
+  const endIndex = startIndex + pageSize.value
+  return filteredOrders.value.slice(startIndex, endIndex)
 })
 
 // 获取状态对应的标签类型
@@ -294,16 +273,24 @@ const getStatusType = (status) => {
   }
 }
 
-// 搜索订单
-const searchOrders = () => {
-  // 搜索逻辑已在computed中处理
+// 格式化日期时间
+const formatDateTime = (dateTime) => {
+  if (!dateTime) return ''
+  const date = new Date(dateTime)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const seconds = String(date.getSeconds()).padStart(2, '0')
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
 }
 
 // 查看订单详情
 const viewOrder = async (order) => {
   selectedOrder.value = order
   loadingHardware.value = true
-  
+
   try {
     // 从API获取订单硬件信息
     const hardwareData = await ApiService.getOrderHardware(order.order_id)
@@ -314,7 +301,7 @@ const viewOrder = async (order) => {
   } finally {
     loadingHardware.value = false
   }
-  
+
   orderDetailVisible.value = true
 }
 
@@ -332,7 +319,7 @@ const saveOrderStatus = async () => {
   if (selectedOrder.value) {
     try {
       await ApiService.updateOrderStatus(selectedOrder.value.order_id, statusForm.value.status_id)
-      
+
       // 更新本地订单状态
       const updatedOrder = orders.value.find(o => o.order_id === selectedOrder.value.order_id)
       if (updatedOrder) {
@@ -342,14 +329,14 @@ const saveOrderStatus = async () => {
           updatedOrder.status_name = status.status_name
         }
       }
-      
+
       // 更新选中的订单状态
       selectedOrder.value.status_id = statusForm.value.status_id
       const status = orderStatuses.value.find(s => s.status_id === statusForm.value.status_id)
       if (status) {
         selectedOrder.value.status_name = status.status_name
       }
-      
+
       alert('订单状态更新成功！')
       updateStatusVisible.value = false
     } catch (err) {
@@ -364,7 +351,7 @@ const cancelOrder = async (order) => {
   if (confirm('确定要取消订单吗？')) {
     try {
       await ApiService.updateOrderStatus(order.order_id, 6) // 6是已取消状态ID
-      
+
       // 更新本地订单状态
       order.status_id = 6
       order.status_name = '已取消'
@@ -401,8 +388,6 @@ const handleCurrentChange = (current) => {
   padding: 20px;
 }
 
-
-
 /* 搜索和筛选 */
 .search-filter {
   display: flex;
@@ -422,7 +407,7 @@ const handleCurrentChange = (current) => {
 .orders-table {
   background-color: #fff;
   border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
   overflow: hidden;
   margin-bottom: 20px;
 }
@@ -533,84 +518,41 @@ const handleCurrentChange = (current) => {
 
 /* 响应式设计 */
 @media (max-width: 1200px) {
-  .sidebar {
-    width: 200px;
-  }
-  
-  .main-content {
-    margin-left: 200px;
-  }
-  
   .search-filter {
     flex-direction: column;
   }
-  
+
   .search-input,
   .filter-select {
     width: 100%;
   }
-  
+
   .hardware-item {
     flex-direction: column;
     align-items: flex-start;
   }
-  
+
   .hardware-quantity {
     margin: 5px 0;
   }
 }
 
 @media (max-width: 768px) {
-  .sidebar {
-    width: 100%;
-    height: auto;
-    position: relative;
-  }
-  
-  .main-content {
-    margin-left: 0;
-    padding: 10px;
-  }
-  
-  .sidebar-menu {
-    display: flex;
-    overflow-x: auto;
-    padding: 10px 0;
-  }
-  
-  .menu-item {
-    white-space: nowrap;
-    border-left: none;
-    border-bottom: 4px solid transparent;
-  }
-  
-  .menu-item:hover,
-  .menu-item.active {
-    border-left: none;
-    border-bottom: 4px solid #f00;
-  }
-  
-  .menu-item.logout {
-    border-top: none;
-    margin-top: 0;
-    padding-top: 15px;
-  }
-  
   .detail-item {
     flex-direction: column;
     align-items: flex-start;
   }
-  
+
   .detail-label {
     width: 100%;
     margin-bottom: 5px;
   }
-  
+
   .hardware-item {
     flex-direction: column;
     align-items: flex-start;
   }
-  
+
   .hardware-quantity {
     margin: 5px 0;
   }

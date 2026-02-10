@@ -45,14 +45,27 @@ const router = createRouter({
 router.beforeEach((to, _from, next) => {
   // 检查是否需要认证
   const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
-  
-  // 检查是否已登录（从localStorage获取token）
-  const isLoggedIn = localStorage.getItem('adminToken') !== null
-  
-  if (requiresAuth && !isLoggedIn) {
+
+  // 检查是否已登录
+  const isLoggedIn = () => {
+    const adminUserStr = localStorage.getItem('adminUser')
+    if (adminUserStr) {
+      try {
+        const adminUser = JSON.parse(adminUserStr)
+        return !!adminUser.token
+      } catch (error) {
+        return false
+      }
+    }
+    return false
+  }
+
+  const loggedIn = isLoggedIn()
+
+  if (requiresAuth && !loggedIn) {
     // 需要认证但未登录，重定向到登录页
     next({ path: '/login' })
-  } else if (to.path === '/login' && isLoggedIn) {
+  } else if (to.path === '/login' && loggedIn) {
     // 已登录但访问登录页，重定向到 dashboard
     next({ path: '/dashboard' })
   } else {

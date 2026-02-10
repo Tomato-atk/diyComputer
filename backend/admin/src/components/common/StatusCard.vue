@@ -1,7 +1,7 @@
 <template>
   <div class="stat-card" :class="cardClass">
     <div class="stat-icon" :class="iconClass">
-      <i :class="icon"></i>
+      <el-icon :size="24"><component :is="iconComponent" /></el-icon>
     </div>
     <div class="stat-info">
       <h4>{{ title }}</h4>
@@ -15,6 +15,12 @@
 
 <script setup>
 import { computed } from 'vue'
+import {
+  User,
+  Grid,
+  Ticket,
+  Money
+} from '@element-plus/icons-vue'
 
 const props = defineProps({
   title: {
@@ -43,6 +49,19 @@ const props = defineProps({
   }
 })
 
+// 图标映射
+const iconMap = {
+  User,
+  Grid,
+  Ticket,
+  Money
+}
+
+// 计算属性：获取实际的图标组件
+const iconComponent = computed(() => {
+  return iconMap[props.icon] || User
+})
+
 const displayValue = computed(() => {
   return props.prefix + props.value
 })
@@ -69,7 +88,6 @@ const cardClass = computed(() => {
 }
 
 .stat-card:hover {
-  transform: translateY(-5px);
   box-shadow: 0 5px 20px rgba(0,0,0,0.15);
 }
 

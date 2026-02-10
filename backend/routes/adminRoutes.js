@@ -1,6 +1,5 @@
 import express from 'express';
 import pool from '../config/db.js';
-import { ADMIN_API } from "../config/apiEndpoints.js";
 import { adminAuth } from '../middleware/auth.js';
 import jwt from 'jsonwebtoken';
 
@@ -22,7 +21,9 @@ router.post('/login', async (req, res) => {
         JWT_SECRET,
         { expiresIn: '24h' }
       );
-      res.json({ success: true, user: rows[0], token });
+      // 只返回必要字段，不返回 admin_id
+      const user = { username: rows[0].username };
+      res.json({ success: true, user, token });
     } else {
       res.json({ success: false, message: '用户名或密码错误' });
     }
@@ -38,7 +39,7 @@ router.post('/login', async (req, res) => {
 router.get('/users', adminAuth, async (req, res) => {
   try {
     // 只返回必要字段，排除密码
-    const [rows] = await pool.execute('SELECT user_id, username, nickname, phone, email, registration_time FROM user');
+    const [rows] = await pool.execute('SELECT user_id, username, nickname, phone, email, status, registration_time, last_login_time FROM user');
     res.json(rows);
   } catch (error) {
     console.error('获取用户列表失败:', error);
@@ -50,7 +51,10 @@ router.get('/users/:id', adminAuth, async (req, res) => {
   try {
     const { id } = req.params;
     // 只返回必要字段，排除密码
-    const [rows] = await pool.execute('SELECT user_id, username, nickname, phone, email, registration_time FROM user WHERE user_id = ?', [id]);
+    const [rows] = await pool.execute('SELECT user_id, username, nickname, phone, email, status, registration_time, last_login_time FROM user WHERE user_id = ?', [id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: '用户不存在' });
+    }
     res.json(rows[0]);
   } catch (error) {
     console.error('获取用户详情失败:', error);
@@ -58,12 +62,48 @@ router.get('/users/:id', adminAuth, async (req, res) => {
   }
 });
 
+// 更新用户状态
+router.put('/users/:id', adminAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { status } = req.body;
+
+    const [result] = await pool.execute(
+      'UPDATE user SET status = ? WHERE user_id = ?',
+      [status, id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: '用户不存在' });
+    }
+
+    res.json({ success: true, message: '用户状态更新成功' });
+  } catch (error) {
+    console.error('更新用户状态失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+
+
 // 硬件管理接口
 router.get('/hardware', adminAuth, async (req, res) => {
   try {
     // 管理员可以查看完整硬件信息
-    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id FROM hardware_info');
-    res.json(rows);
+    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id, stock, parameters, image_url, status FROM hardware_info');
+    // 转换字段名以匹配前端
+    const formattedRows = rows.map(row => ({
+      id: row.hardware_id,
+      brand: row.brand,
+      model: row.model,
+      price: row.price,
+      categoryId: row.category_id,
+      stock: row.stock,
+      parameters: row.parameters,
+      imageUrl: row.image_url,
+      status: row.status
+    }));
+    res.json(formattedRows);
   } catch (error) {
     console.error('获取硬件列表失败:', error);
     res.status(500).json({ error: '服务器错误' });
@@ -74,10 +114,85 @@ router.get('/hardware/:id', adminAuth, async (req, res) => {
   try {
     const { id } = req.params;
     // 管理员可以查看完整硬件信息
-    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id FROM hardware_info WHERE hardware_id = ?', [id]);
-    res.json(rows[0]);
+    const [rows] = await pool.execute('SELECT hardware_id, brand, model, price, category_id, stock, parameters, image_url, status FROM hardware_info WHERE hardware_id = ?', [id]);
+    if (rows.length === 0) {
+      return res.status(404).json({ error: '硬件不存在' });
+    }
+    // 转换字段名以匹配前端
+    const formattedRow = {
+      id: rows[0].hardware_id,
+      brand: rows[0].brand,
+      model: rows[0].model,
+      price: rows[0].price,
+      categoryId: rows[0].category_id,
+      stock: rows[0].stock,
+      parameters: rows[0].parameters,
+      imageUrl: rows[0].image_url,
+      status: rows[0].status
+    };
+    res.json(formattedRow);
   } catch (error) {
     console.error('获取硬件详情失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 添加新硬件
+router.post('/hardware', adminAuth, async (req, res) => {
+  try {
+    const { brand, model, price, categoryId, stock, parameters, imageUrl, status } = req.body;
+
+    const [result] = await pool.execute(
+      'INSERT INTO hardware_info (brand, model, price, category_id, stock, parameters, image_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      [brand, model, price, categoryId, stock || 0, parameters || '', imageUrl || '', status || 'online']
+    );
+
+    res.json({ success: true, data: { id: result.insertId, brand, model, price, categoryId, stock, parameters, imageUrl, status } });
+  } catch (error) {
+    console.error('添加硬件失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 更新硬件
+router.put('/hardware/:id', adminAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { brand, model, price, categoryId, stock, parameters, imageUrl, status } = req.body;
+
+    const [result] = await pool.execute(
+      'UPDATE hardware_info SET brand = ?, model = ?, price = ?, category_id = ?, stock = ?, parameters = ?, image_url = ?, status = ? WHERE hardware_id = ?',
+      [brand, model, price, categoryId, stock || 0, parameters || '', imageUrl || '', status || 'online', id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: '硬件不存在' });
+    }
+
+    res.json({ success: true, data: { id, brand, model, price, categoryId, stock, parameters, imageUrl, status } });
+  } catch (error) {
+    console.error('更新硬件失败:', error);
+    res.status(500).json({ error: '服务器错误' });
+  }
+});
+
+// 删除硬件
+router.delete('/hardware/:id', adminAuth, async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const [result] = await pool.execute(
+      'DELETE FROM hardware_info WHERE hardware_id = ?',
+      [id]
+    );
+
+    if (result.affectedRows === 0) {
+      return res.status(404).json({ error: '硬件不存在' });
+    }
+
+    res.json({ success: true, message: '硬件删除成功' });
+  } catch (error) {
+    console.error('删除硬件失败:', error);
     res.status(500).json({ error: '服务器错误' });
   }
 });
@@ -205,20 +320,40 @@ router.get('/stats', adminAuth, async (req, res) => {
     // 获取方案总数
     const [planCount] = await pool.execute('SELECT COUNT(*) as count FROM assembly_plan');
 
+    // 获取订单趋势数据（过去6个月）
+    const [orderTrend] = await pool.execute(`
+      SELECT 
+        DATE_FORMAT(order_time, '%Y-%m') as month, 
+        COUNT(*) as order_count, 
+        SUM(total_price) as revenue 
+      FROM orders 
+      WHERE order_time >= DATE_SUB(NOW(), INTERVAL 6 MONTH) 
+      GROUP BY DATE_FORMAT(order_time, '%Y-%m') 
+      ORDER BY month ASC
+    `);
+
+    // 获取订单状态分布数据
+    const [orderStatus] = await pool.execute(`
+      SELECT 
+        os.status_name, 
+        COUNT(*) as count 
+      FROM orders o 
+      LEFT JOIN order_status os ON o.status_id = os.status_id 
+      GROUP BY o.status_id, os.status_name
+    `);
+
     res.json({
       userCount: userCount[0].count,
       orderCount: orderCount[0].count,
       hardwareCount: hardwareCount[0].count,
-      planCount: planCount[0].count
+      planCount: planCount[0].count,
+      orderTrend: orderTrend,
+      orderStatus: orderStatus
     });
   } catch (error) {
     console.error('获取统计数据失败:', error);
     res.status(500).json({ error: '服务器错误' });
   }
-});
-
-router.get('/adminAPI', async (req, res) => { 
-  res.json(ADMIN_API);
 });
 
 export default router;

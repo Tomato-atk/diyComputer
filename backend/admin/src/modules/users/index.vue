@@ -10,11 +10,7 @@
 
       <!-- 搜索和筛选 -->
       <div class="search-filter">
-        <el-input v-model="searchQuery" placeholder="搜索用户" class="search-input">
-          <template #append>
-            <el-button @click="searchUsers"><i class="el-icon-search"></i></el-button>
-          </template>
-        </el-input>
+        <el-input v-model="searchQuery" placeholder="搜索用户名，昵称或手机号" class="search-input" clearable />
         <el-select v-model="statusFilter" placeholder="筛选状态" class="filter-select">
           <el-option label="全部" value=""></el-option>
           <el-option label="活跃" value="active"></el-option>
@@ -35,7 +31,8 @@
 
       <!-- 用户列表 -->
       <div class="users-table" v-if="!error">
-        <el-table v-loading="loading" :data="filteredUsers" style="width: 100%">
+        <el-table v-if="!loading && paginatedUsers.length > 0" v-loading="loading" :data="paginatedUsers"
+          style="width: 100%">
           <el-table-column prop="user_id" label="用户ID" width="80"></el-table-column>
           <el-table-column prop="username" label="用户名" width="120"></el-table-column>
           <el-table-column prop="nickname" label="昵称" width="120"></el-table-column>
@@ -43,24 +40,36 @@
           <el-table-column prop="email" label="邮箱" width="200"></el-table-column>
           <el-table-column label="状态" width="100">
             <template #default="scope">
-              <el-tag type="success">活跃</el-tag>
+              <el-tag :type="scope.row.status === 'active' ? 'success' : 'danger'">
+                {{ scope.row.status === 'active' ? '活跃' : '禁用' }}
+              </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="registration_time" label="注册时间"></el-table-column>
-          <el-table-column label="操作" width="280">
+          <el-table-column label="注册时间">
+            <template #default="scope">
+              {{ formatDateTime(scope.row.registration_time) }}
+            </template>
+          </el-table-column>
+          <el-table-column label="操作" width="200">
             <template #default="scope">
               <el-button size="small" type="primary" @click="viewUser(scope.row)">查看</el-button>
-              <el-button size="small" type="danger" @click="toggleUserStatus(scope.row)">禁用</el-button>
-              <el-button size="small" type="warning" @click="resetPassword(scope.row)">重置密码</el-button>
+              <el-button size="small" :type="scope.row.status === 'active' ? 'danger' : 'success'"
+                @click="toggleUserStatus(scope.row)">
+                {{ scope.row.status === 'active' ? '禁用' : '激活' }}
+              </el-button>
             </template>
           </el-table-column>
         </el-table>
+        <!-- 没有用户时的提示 -->
+        <div v-else-if="!loading && paginatedUsers.length === 0" class="no-users">
+          <el-empty description="暂无用户数据" />
+        </div>
       </div>
 
       <!-- 分页 -->
       <div class="pagination">
-        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="users.length" :page-size="pageSize"
-          :current-page="currentPage" @size-change="handleSizeChange"
+        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="filteredUsers.length"
+          :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange"
           @current-change="handleCurrentChange"></el-pagination>
       </div>
 
@@ -89,11 +98,11 @@
           </div>
           <div class="detail-item">
             <span class="detail-label">状态:</span>
-            <span class="detail-value">活跃</span>
+            <span class="detail-value">{{ selectedUser.status === 'active' ? '活跃' : '禁用' }}</span>
           </div>
           <div class="detail-item">
             <span class="detail-label">注册时间:</span>
-            <span class="detail-value">{{ selectedUser.registration_time }}</span>
+            <span class="detail-value">{{ formatDateTime(selectedUser.registration_time) }}</span>
           </div>
           <div class="detail-item">
             <span class="detail-label">最后登录时间:</span>
@@ -141,10 +150,25 @@ const filteredUsers = computed(() => {
 
   // 按状态筛选
   if (statusFilter.value) {
-    result = result.filter(user => user.status === statusFilter.value)
+    // 检查用户对象是否有status属性，如果没有，默认认为是活跃状态
+    result = result.filter(user => {
+      // 如果用户对象有status属性，使用它进行筛选
+      if (user.status !== undefined) {
+        return user.status === statusFilter.value
+      }
+      // 如果用户对象没有status属性，默认认为是活跃状态
+      return statusFilter.value === 'active'
+    })
   }
 
   return result
+})
+
+// 分页后的数据
+const paginatedUsers = computed(() => {
+  const startIndex = (currentPage.value - 1) * pageSize.value
+  const endIndex = startIndex + pageSize.value
+  return filteredUsers.value.slice(startIndex, endIndex)
 })
 
 // 从API获取用户列表
@@ -152,32 +176,15 @@ const fetchUsers = async () => {
   loading.value = true
   error.value = ''
   try {
-    console.log('请求用户列表')
     const data = await ApiService.getUsers()
-    console.log('获取到的用户数据:', data)
-
     // 确保数据是数组格式
-    if (Array.isArray(data)) {
-      users.value = data
-    } else {
-      // 兼容后端返回的格式，可能是 { success: true, data: [] }
-      users.value = data.data || []
-    }
-
-    console.log('用户列表加载成功，共', users.value.length, '个用户')
+    users.value = Array.isArray(data) ? data : (data.data || [])
   } catch (err) {
     error.value = '获取用户列表失败: ' + err.message
-    console.error('获取用户列表失败:', err)
-    // 直接显示失败，不使用模拟数据
     users.value = []
   } finally {
     loading.value = false
   }
-}
-
-// 搜索用户
-const searchUsers = () => {
-  // 搜索逻辑已在computed中处理
 }
 
 // 查看用户详情
@@ -187,13 +194,35 @@ const viewUser = (user) => {
 }
 
 // 切换用户状态
-const toggleUserStatus = (user) => {
-  alert(`用户 ${user.username} 已禁用`)
+const toggleUserStatus = async (user) => {
+  try {
+    // 确定新状态
+    const newStatus = user.status === 'active' ? 'disabled' : 'active'
+
+    // 调用API切换状态
+    await ApiService.toggleUserStatus(user.user_id, newStatus)
+
+    // 更新本地数据
+    user.status = newStatus
+
+    alert(`用户 ${user.username} 已${newStatus === 'active' ? '激活' : '禁用'}`)
+  } catch (err) {
+    console.error('切换用户状态失败:', err)
+    alert('切换用户状态失败: ' + err.message)
+  }
 }
 
-// 重置用户密码
-const resetPassword = (user) => {
-  alert(`用户 ${user.username} 的密码已重置为默认密码: 123456`)
+// 格式化日期时间
+const formatDateTime = (dateTime) => {
+  if (!dateTime) return ''
+  const date = new Date(dateTime)
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  const hours = String(date.getHours()).padStart(2, '0')
+  const minutes = String(date.getMinutes()).padStart(2, '0')
+  const seconds = String(date.getSeconds()).padStart(2, '0')
+  return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`
 }
 
 // 分页处理
@@ -224,29 +253,6 @@ onMounted(() => {
   flex: 1;
   margin-left: 250px;
   padding: 20px;
-}
-
-/* 顶部导航 */
-.top-nav {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  background-color: #fff;
-  padding: 20px;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  margin-bottom: 30px;
-}
-
-.top-nav h3 {
-  font-size: 20px;
-  margin: 0;
-  color: #333;
-}
-
-.admin-info {
-  font-size: 14px;
-  color: #666;
 }
 
 /* 搜索和筛选 */
@@ -308,10 +314,6 @@ onMounted(() => {
 
 /* 响应式设计 */
 @media (max-width: 1200px) {
-  .sidebar {
-    width: 200px;
-  }
-
   .main-content {
     margin-left: 200px;
   }
@@ -327,39 +329,9 @@ onMounted(() => {
 }
 
 @media (max-width: 768px) {
-  .sidebar {
-    width: 100%;
-    height: auto;
-    position: relative;
-  }
-
   .main-content {
     margin-left: 0;
     padding: 10px;
-  }
-
-  .sidebar-menu {
-    display: flex;
-    overflow-x: auto;
-    padding: 10px 0;
-  }
-
-  .menu-item {
-    white-space: nowrap;
-    border-left: none;
-    border-bottom: 4px solid transparent;
-  }
-
-  .menu-item:hover,
-  .menu-item.active {
-    border-left: none;
-    border-bottom: 4px solid #f00;
-  }
-
-  .menu-item.logout {
-    border-top: none;
-    margin-top: 0;
-    padding-top: 15px;
   }
 }
 </style>
