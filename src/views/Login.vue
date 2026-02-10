@@ -60,6 +60,7 @@ import { useUserStore } from '../store/user.js'
 const router = useRouter()
 const loginFormRef = ref(null)
 const passwordVisible = ref(false)
+const loading = ref(false)
 const userStore = useUserStore()
 
 // 组件挂载时初始化用户状态
@@ -90,14 +91,22 @@ const login = async () => {
   if (loginFormRef.value) {
     loginFormRef.value.validate(async (valid) => {
       if (valid) {
-        const success = await userStore.login(loginForm.username, loginForm.password)
-        
-        if (success) {
-          // 登录成功，跳转到首页
-          router.push('/')
-        } else {
-          // 登录失败，显示错误信息
-          alert(userStore.error || '用户名或密码错误')
+        loading.value = true
+        try {
+          const success = await userStore.login(loginForm.username, loginForm.password)
+          
+          if (success) {
+            // 登录成功，跳转到首页
+            router.push('/')
+          } else {
+            // 登录失败，显示错误信息
+            alert(userStore.error || '用户名或密码错误')
+          }
+        } catch (error) {
+          console.error('登录失败:', error)
+          alert('登录失败，请稍后重试')
+        } finally {
+          loading.value = false
         }
       }
     })

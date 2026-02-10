@@ -40,7 +40,7 @@ export const useUserStore = defineStore('user', {
 
       try {
         // 调用后端登录 API
-        const response = await fetch(`${API_BASE_URL}/user/login`, {
+        const response = await fetch(`${API_BASE_URL}/login`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
@@ -65,7 +65,7 @@ export const useUserStore = defineStore('user', {
 
           return true
         } else {
-          this.error = data.error || '登录失败'
+          this.error = data.message || data.error || '登录失败'
           return false
         }
       } catch (error) {

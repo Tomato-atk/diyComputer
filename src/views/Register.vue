@@ -235,7 +235,7 @@ const submitRegister = async () => {
   loading.value = true
   try {
     // 调用后端注册 API
-    const response = await fetch(`${API_BASE_URL}/user/register`, {
+    const response = await fetch(`${API_BASE_URL}/register`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json'

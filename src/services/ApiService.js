@@ -1,142 +1,178 @@
-// API映射服务
-// 用于从后端获取API映射，避免硬编码
+// API服务文件，封装所有API请求方法
+import { useUserStore } from '../store/user.js';
 
-const API_BASE_URL = 'http://localhost:3001/api';
+const API_BASE_URL = 'http://localhost:3001/api/user';
 
-// 存储API映射
-let apiEndpoints = null;
+class ApiService {
+  // 基础请求方法
+  async request(url, options = {}) {
+    try {
+      // 构建请求头
+      const headers = {
+        'Content-Type': 'application/json',
+        ...options.headers
+      };
 
-// 从后端获取API映射
-export const fetchApiEndpoints = async (type, field) => {
-  try {
-    let url = `${API_BASE_URL}/api-endpoints`;
+      // 尝试获取userStore
+      let userStore = null;
+      try {
+        userStore = useUserStore();
+      } catch (error) {
+        console.error('获取userStore失败:', error);
+      }
 
-    // 如果指定了类型和字段，只获取匹配的字段
-    if (type && field) {
-      url += `?type=${type}&field=${field}`;
+      // 如果有用户 token，添加认证头
+      if (userStore && userStore.token) {
+        headers.Authorization = `Bearer ${userStore.token}`;
+      } else {
+        // 兼容旧代码：尝试从localStorage获取token
+        try {
+          const userToken = localStorage.getItem('userToken');
+          if (userToken) {
+            headers.Authorization = `Bearer ${userToken}`;
+          }
+        } catch (error) {
+          console.error('从localStorage获取token失败:', error);
+        }
+      }
+
+      const response = await fetch(url, {
+        headers,
+        ...options
+      });
+
+      if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+      }
+
+      const data = await response.json();
+      return data;
+    } catch (error) {
+      console.error('API请求失败:', error);
+      throw error;
     }
-    // 如果只指定了类型，获取该类型的所有API
-    else if (type) {
-      url += `?type=${type}`;
-    }
+  }
 
-    const response = await fetch(url);
-    const data = await response.json();
+  // 从后端获取API映射
+  async fetchApiEndpoints(type, field) {
+    try {
+      let url = `${API_BASE_URL}/api-endpoints`;
 
-    if (data.success) {
-      // 如果获取的是特定类型的所有API，更新对应类型的映射
-      if (type && !field) {
-        if (!apiEndpoints) {
-          apiEndpoints = {};
-        }
-        apiEndpoints[type] = data.data;
+      // 如果指定了类型和字段，只获取匹配的字段
+      if (type && field) {
+        url += `?type=${type}&field=${field}`;
       }
-      // 如果获取的是所有API映射，更新整个映射
-      else if (!type && !field) {
-        apiEndpoints = data.data;
-      }
-      // 如果获取的是特定字段，更新对应类型的对应字段
-      else if (type && field) {
-        if (!apiEndpoints) {
-          apiEndpoints = {};
-        }
-        if (!apiEndpoints[type]) {
-          apiEndpoints[type] = {};
-        }
-        apiEndpoints[type][field] = data.data[field];
+      // 如果只指定了类型，获取该类型的所有API
+      else if (type) {
+        url += `?type=${type}`;
       }
 
-
-      return apiEndpoints;
-    } else {
-      console.error('API映射获取失败:', data.error);
+      return await this.request(url);
+    } catch (error) {
+      console.error('获取API映射时发生错误:', error);
       return null;
     }
-  } catch (error) {
-    console.error('获取API映射时发生错误:', error);
-    return null;
-  }
-};
-
-// 获取API映射
-export const getApiEndpoints = () => {
-  return apiEndpoints;
-};
-
-// 构建API URL
-export const buildApiUrl = (endpoint) => {
-  return `${API_BASE_URL}${endpoint}`;
-};
-
-// 构建带认证头的请求选项
-export const buildRequestOptions = (options = {}) => {
-  const headers = {
-    'Content-Type': 'application/json',
-    ...options.headers
-  };
-
-  // 如果有用户token，添加认证头
-  const userToken = localStorage.getItem('userToken');
-  if (userToken) {
-    headers.Authorization = `Bearer ${userToken}`;
   }
 
-  return {
-    headers,
-    ...options
-  };
-};
+  // 用户注册
+  async register(userData) {
+    const url = `${API_BASE_URL}/register`;
+    return this.request(url, {
+      method: 'POST',
+      body: JSON.stringify(userData)
+    });
+  }
 
-// 获取用户API映射
-export const getUserApi = () => {
-  return apiEndpoints?.user || {
-    // 默认值，以防API映射获取失败
-    REGISTER: '/user/register',
-    LOGIN: '/user/login',
-    SEND_VERIFICATION_CODE: '/user/send-verification-code',
-    VERIFY_VERIFICATION_CODE: '/user/verify-verification-code',
-    RESET_PASSWORD: '/user/reset-password'
-  };
-};
+  // 用户登录
+  async login(username, password) {
+    const url = `${API_BASE_URL}/login`;
+    return this.request(url, {
+      method: 'POST',
+      body: JSON.stringify({ username, password })
+    });
+  }
 
-// 获取管理员API映射
-export const getAdminApi = () => {
-  return apiEndpoints?.admin || {
-    // 默认值，以防API映射获取失败
-    LOGIN: '/admin/login',
-    USERS: '/admin/users',
-    USER_BY_ID: (id) => `/admin/users/${id}`,
-    HARDWARE: '/admin/hardware',
-    HARDWARE_BY_ID: (id) => `/admin/hardware/${id}`,
-    CATEGORIES: '/admin/categories',
-    PLANS: '/admin/plans',
-    PLANS_BY_ID: (id) => `/admin/plans/${id}`,
-    ORDERS: '/admin/orders',
-    ORDER_BY_ID: (id) => `/admin/orders/${id}`,
-    ORDER_HARDWARE: (id) => `/admin/orders/${id}/hardware`,
-    UPDATE_ORDER_STATUS: (id) => `/admin/orders/${id}/status`,
-    STATS: '/admin/stats'
-  };
-};
+  // 发送验证码
+  async sendVerificationCode(data) {
+    const url = `${API_BASE_URL}/send-verification-code`;
+    return this.request(url, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
 
-// 获取公开API映射
-export const getPublicApi = () => {
-  return apiEndpoints?.public || {
-    // 默认值，以防API映射获取失败
-    TEST: '/test',
-    HARDWARE: '/hardware',
-    HARDWARE_BY_ID: (id) => `/hardware/${id}`,
-    CATEGORIES: '/categories',
-    PLANS: '/plans',
-    PLANS_BY_ID: (id) => `/plans/${id}`
-  };
-};
+  // 验证验证码
+  async verifyVerificationCode(data) {
+    const url = `${API_BASE_URL}/verify-verification-code`;
+    return this.request(url, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
 
-// 获取订单API映射
-export const getOrderApi = () => {
-  return apiEndpoints?.order || {
-    // 默认值，以防API映射获取失败
-    ORDERS: '/user/orders',
-    ORDER_BY_ID: (id) => `/user/orders/${id}`
-  };
-};
+  // 重置密码
+  async resetPassword(data) {
+    const url = `${API_BASE_URL}/reset-password`;
+    return this.request(url, {
+      method: 'POST',
+      body: JSON.stringify(data)
+    });
+  }
+
+  // 获取硬件分类
+  async getCategories() {
+    const url = `${API_BASE_URL}/categories`;
+    return this.request(url);
+  }
+
+  // 获取硬件列表
+  async getHardwares() {
+    const url = `${API_BASE_URL}/hardware`;
+    return this.request(url);
+  }
+
+  // 获取硬件详情
+  async getHardwareById(id) {
+    const url = `${API_BASE_URL}/hardware/${id}`;
+    return this.request(url);
+  }
+
+  // 获取方案列表
+  async getPlans() {
+    const url = `${API_BASE_URL}/plans`;
+    return this.request(url);
+  }
+
+  // 获取方案详情
+  async getPlanById(id) {
+    const url = `${API_BASE_URL}/plans/${id}`;
+    return this.request(url);
+  }
+
+  // 保存方案
+  async savePlan(planData) {
+    const url = `${API_BASE_URL}/plans`;
+    return this.request(url, {
+      method: 'POST',
+      body: JSON.stringify(planData)
+    });
+  }
+
+  // 获取订单列表
+  async getOrders() {
+    const url = `${API_BASE_URL}/orders`;
+    return this.request(url);
+  }
+
+  // 获取订单详情
+  async getOrderById(id) {
+    const url = `${API_BASE_URL}/orders/${id}`;
+    return this.request(url);
+  }
+}
+
+// 导出单例
+export default new ApiService();
+
+// 导出API_BASE_URL供其他文件使用
+export { API_BASE_URL };

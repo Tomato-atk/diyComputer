@@ -3,10 +3,9 @@
     <!-- 导航栏 -->
     <Header />
 
-
     <!-- 轮播图 -->
     <section class="carousel">
-      <el-carousel :interval="3000" height="500px" indicator-position="outside">
+      <el-carousel :interval="3000" height="700px" indicator-position="outside">
         <el-carousel-item v-for="(item, index) in carouselItems" :key="index">
           <img :src="item.image" :alt="item.title" class="carousel-image">
           <div class="carousel-content">

@@ -129,10 +129,12 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { API_BASE_URL } from '../services/ApiService.js'
+import ApiService from '../services/ApiService.js'
+import { useUserStore } from '../store/user.js'
 import Header from '../components/Header.vue'
 
 const router = useRouter()
+const userStore = useUserStore()
 const activeCategory = ref(1) // 默认选择CPU分类
 const compatibilityResult = ref({ success: true, message: '' })
 const loading = ref(true)
@@ -157,17 +159,13 @@ const selectedHardwares = ref({
 
 // 获取JWT token
 const getToken = () => {
-  return localStorage.getItem('userToken') || localStorage.getItem('adminToken') || localStorage.getItem('token')
+  return userStore.token
 }
 
 // 从API获取硬件分类数据
 const fetchCategories = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/categories`)
-    if (!response.ok) {
-      throw new Error('获取分类数据失败')
-    }
-    const data = await response.json()
+    const data = await ApiService.getCategories()
     // 格式化分类数据以匹配前端期望的格式
     categories.value = data.map(item => ({
       id: item.category_id || item.id,
@@ -182,12 +180,7 @@ const fetchCategories = async () => {
 // 从API获取硬件数据
 const fetchHardwares = async () => {
   try {
-    // 直接使用公开接口获取硬件数据
-    const response = await fetch(`${API_BASE_URL}/hardware`)
-    if (!response.ok) {
-      throw new Error('获取硬件数据失败')
-    }
-    const data = await response.json()
+    const data = await ApiService.getHardwares()
     hardwares.value = data.map(item => ({
       id: item.hardware_id || item.id,
       categoryId: item.category_id || item.categoryId,
@@ -295,23 +288,12 @@ const savePlan = async () => {
       name: '自定义方案',
       description: '用户自定义硬件配置方案',
       total_price: totalPrice.value,
-      hardware_ids: Object.values(selectedHardwares.value).map(item => item.id)
+      hardware_ids: Object.values(selectedHardwares.value).map(item => item.id),
+      shipping_address_id: 1 // 默认收货地址ID
     }
 
-    const response = await fetch(`${API_BASE_URL}/user/plans`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}`
-      },
-      body: JSON.stringify(planData)
-    })
+    const data = await ApiService.savePlan(planData)
 
-    if (!response.ok) {
-      throw new Error('保存方案失败')
-    }
-
-    const data = await response.json()
     alert('方案保存成功！')
     router.push('/')
   } catch (err) {
@@ -328,6 +310,8 @@ watch(selectedHardwares, () => {
 // 组件挂载时初始化数据
 onMounted(async () => {
   try {
+    // 初始化用户状态
+    userStore.init()
     loading.value = true
     await Promise.all([fetchCategories(), fetchHardwares()])
   } catch (err) {

@@ -133,6 +133,7 @@ const getHardwareDetail = async () => {
     }
 
     const data = await response.json()
+    logging.log('获取硬件详情成功:', data)
     if (data.success) {
       hardware.value = data.data
 
