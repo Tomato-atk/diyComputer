@@ -14,6 +14,4 @@ const dbConfig = {
 // 创建数据库连接池
 const pool = mysql.createPool(dbConfig);
 
-
-
 export default pool;

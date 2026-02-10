@@ -1,6 +1,8 @@
 // API服务文件，封装所有API请求方法
 import { API_BASE_URL, API_ENDPOINTS } from '../config/api.js'
-
+async () => {
+  await fetch('/api/test')
+}
 class ApiService {
   // 基础请求方法
   async request(url, options = {}) {

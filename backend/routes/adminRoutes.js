@@ -1,9 +1,10 @@
 import express from 'express';
-const router = express.Router();
 import pool from '../config/db.js';
+import { ADMIN_API } from "../config/apiEndpoints.js";
 import { adminAuth } from '../middleware/auth.js';
-
 import jwt from 'jsonwebtoken';
+
+const router = express.Router();
 
 // JWT 密钥
 const JWT_SECRET = 'your-secret-key';
@@ -214,6 +215,10 @@ router.get('/stats', adminAuth, async (req, res) => {
     console.error('获取统计数据失败:', error);
     res.status(500).json({ error: '服务器错误' });
   }
+});
+
+router.get('/adminAPI', async (req, res) => { 
+  res.json(ADMIN_API);
 });
 
 export default router;

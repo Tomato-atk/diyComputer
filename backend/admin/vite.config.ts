@@ -1,9 +1,23 @@
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
+import AutoImport from 'unplugin-auto-import/vite'
+import Components from 'unplugin-vue-components/vite'
+import { ElementPlusResolver } from 'unplugin-vue-components/resolvers'
 
 // https://vite.dev/config/
 export default defineConfig({
-  plugins: [vue()],
+  plugins: [
+    vue(),
+    AutoImport({
+      resolvers: [ElementPlusResolver()],
+      imports: ['vue'],
+      dts: 'src/auto-imports.d.ts'
+    }),
+    Components({
+      resolvers: [ElementPlusResolver()],
+      dts: 'src/components.d.ts'
+    })
+  ],
   base: '/admin/',
   server: {
     port: 5174,
@@ -20,15 +34,7 @@ export default defineConfig({
       output: {
         manualChunks: {
           // 将Vue核心依赖打包成一个chunk
-          vue: ['vue', 'vue-router'],
-          // 将Element Plus打包成一个chunk
-          'element-plus': ['element-plus'],
-          // 将自己的代码按模块打包成不同的chunk
-          dashboard: ['src/modules/dashboard/index.vue'],
-          hardware: ['src/modules/hardware/index.vue'],
-          users: ['src/modules/users/index.vue'],
-          orders: ['src/modules/orders/index.vue'],
-          login: ['src/modules/login/index.vue']
+          vue: ['vue', 'vue-router']
         }
       }
     },
