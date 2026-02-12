@@ -5,17 +5,17 @@
 
     <div class="container">
       <!-- 错误提示 -->
-      <div v-if="error" class="error-message">
-        <div class="error-content">
-          <i class="el-icon-error"></i>
-          <span>{{ error }}</span>
-          <button class="retry-btn" @click="fetchData">重试</button>
-        </div>
-      </div>
+      <el-alert v-if="error" :title="error" type="error" show-icon @close="error = ''">
+        <template #default>
+          <el-button link type="primary" @click="fetchData">点击重试</el-button>
+        </template>
+      </el-alert>
 
       <!-- 加载状态 -->
       <div v-if="loading" class="loading-container">
-        <div class="loading-spinner"></div>
+        <el-icon class="is-loading" :size="40" color="#f00">
+          <Loading />
+        </el-icon>
         <p>加载硬件数据中...</p>
       </div>
 
@@ -35,7 +35,7 @@
           <!-- 硬件列表 -->
           <div class="hardware-list">
             <div v-if="filteredHardwares.length === 0" class="no-hardware">
-              <p>该分类下暂无硬件数据</p>
+              <el-empty description="该分类下暂无硬件数据" />
             </div>
             <div v-else v-for="hardware in filteredHardwares" :key="hardware.id" class="hardware-item"
               @click="selectHardware(hardware)">
@@ -70,19 +70,26 @@
           <div class="compatibility-check">
             <h3>兼容性检查</h3>
             <div v-if="compatibilityResult.success" class="compatibility-success">
-              <i class="el-icon-check"></i>
+              <el-icon>
+                <Check />
+              </el-icon>
               <span>所有硬件兼容</span>
             </div>
             <div v-else class="compatibility-error">
-              <i class="el-icon-close"></i>
+              <el-icon>
+                <Close />
+              </el-icon>
               <span>{{ compatibilityResult.message }}</span>
             </div>
           </div>
 
           <!-- 操作按钮 -->
           <div class="action-buttons">
-            <button class="btn-secondary" @click="clearSelection">清空配置</button>
-            <button class="btn-primary" @click="savePlan" :disabled="!allSelected">保存方案</button>
+            <el-button class="btn-secondary" @click="clearSelection">清空配置</el-button>
+            <el-button type="danger" class="btn-primary" @click="savePlan" :disabled="!allSelected"
+              :loading="submitting">
+              保存并提交订单
+            </el-button>
           </div>
         </div>
       </div>
@@ -98,6 +105,8 @@
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElNotification, ElMessageBox } from 'element-plus'
+import { Loading, Check, Close } from '@element-plus/icons-vue'
 import ApiService from '../../services/ApiService.js'
 import { useUserStore } from '../../store/user.js'
 import Header from '../../components/Header.vue'
@@ -106,18 +115,14 @@ import ConfigList from './ConfigList.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
-const activeCategory = ref(1) // 默认选择CPU分类
+const activeCategory = ref(1)
 const compatibilityResult = ref({ success: true, message: '' })
 const loading = ref(true)
+const submitting = ref(false)
 const error = ref('')
 
-// 硬件分类数据（从API获取）
 const categories = ref([])
-
-// 硬件数据（从API获取）
 const hardwares = ref([])
-
-// 已选硬件
 const selectedHardwares = ref({
   cpu: null,
   motherboard: null,
@@ -128,10 +133,7 @@ const selectedHardwares = ref({
   case: null
 })
 
-// 快递地址对话框
 const addressDialogVisible = ref(false)
-
-// 快递地址表单
 const shippingAddress = ref({
   recipient: '',
   phone: '',
@@ -141,361 +143,170 @@ const shippingAddress = ref({
   detail_address: ''
 })
 
-
-
-// 获取JWT token
-const getToken = () => {
-  return userStore.token
-}
-
-// 从API获取硬件分类数据
-const fetchCategories = async () => {
-  try {
-    const data = await ApiService.getCategories()
-    // 格式化分类数据以匹配前端期望的格式
-    categories.value = data.map(item => ({
-      id: item.category_id || item.id,
-      name: item.category_name || item.name
-    }))
-  } catch (err) {
-    console.error('获取分类数据失败:', err)
-    error.value = '获取分类数据失败，请刷新页面重试'
-  }
-}
-
-// 从API获取硬件数据
-const fetchHardwares = async () => {
-  try {
-    const data = await ApiService.getHardwares()
-    hardwares.value = data.map(item => ({
-      id: item.hardware_id || item.id,
-      categoryId: item.category_id || item.categoryId,
-      brand: item.brand,
-      model: item.model,
-      price: item.price,
-      stock: item.stock || 0,
-      parameters: item.parameters || '',
-      imageUrl: item.image_url || 'https://via.placeholder.com/100'
-    }))
-  } catch (err) {
-    console.error('获取硬件数据失败:', err)
-    error.value = '获取硬件数据失败，请刷新页面重试'
-  }
-}
-
-// 计算总价
-const totalPrice = computed(() => {
-  return Object.values(selectedHardwares.value)
-    .filter(item => item !== null)
-    .reduce((total, item) => total + parseFloat(item.price), 0)
-})
-
-// 过滤硬件列表
-const filteredHardwares = computed(() => {
-  return hardwares.value.filter(hardware => hardware.categoryId === activeCategory.value)
-})
-
-// 检查是否所有必须的硬件都已选择
-const allSelected = computed(() => {
-  // 必须有的硬件：CPU、主板、内存、硬盘、电源、机箱
-  // 可选的硬件：显卡
-  const requiredCategories = ['cpu', 'motherboard', 'memory', 'hardDrive', 'powerSupply', 'case']
-  return requiredCategories.every(category => selectedHardwares.value[category] !== null)
-})
-
-// 切换硬件分类
-const switchCategory = (categoryId) => {
-  activeCategory.value = categoryId
-}
-
-// 选择硬件
-const selectHardware = (hardware) => {
-  const categoryMap = {
-    1: 'cpu',
-    2: 'motherboard',
-    3: 'graphicsCard',
-    4: 'memory',
-    5: 'hardDrive',
-    6: 'powerSupply',
-    7: 'case'
-  }
-
-  const categoryKey = categoryMap[hardware.categoryId]
-  if (categoryKey) {
-    selectedHardwares.value[categoryKey] = hardware
-    checkCompatibility()
-  }
-}
-
-// 清空配置
-const clearSelection = () => {
-  selectedHardwares.value = {
-    cpu: null,
-    motherboard: null,
-    graphicsCard: null,
-    memory: null,
-    hardDrive: null,
-    powerSupply: null,
-    case: null
-  }
-  compatibilityResult.value = { success: true, message: '' }
-}
-
-// 检查兼容性
-const checkCompatibility = () => {
-  // 简单的兼容性检查逻辑
-  const { cpu, motherboard } = selectedHardwares.value
-
-  if (cpu && motherboard) {
-    // 这里可以根据实际情况实现更复杂的兼容性检查
-    // 简单模拟：Intel CPU 匹配 Intel 主板，AMD CPU 匹配 AMD 主板
-    if ((cpu.brand === 'Intel' && motherboard.brand !== '华硕') || (cpu.brand === 'AMD' && motherboard.brand !== '微星')) {
-      compatibilityResult.value = {
-        success: false,
-        message: 'CPU与主板不兼容，请选择匹配的主板'
-      }
-      return
-    }
-  }
-
-  compatibilityResult.value = { success: true, message: '' }
-}
-
-// 保存方案
-const savePlan = async () => {
-  if (!allSelected.value) return
-
-  const token = getToken()
-  if (!token) {
-    alert('请先登录后再保存方案')
-    router.push('/login')
-    return
-  }
-
-  // 显示快递地址填写对话框
-  addressDialogVisible.value = true
-}
-
-// 处理地址提交
-const handleAddressSubmit = async (address) => {
-  try {
-    // 先保存快递地址
-    console.log('保存快递地址:', address)
-
-    // 从element-china-area-data库导入地区数据，用于转换地区代码为名称
-    const { regionData } = await import('element-china-area-data')
-
-    // 转换地区代码为地区名称
-    const getRegionName = (code, type) => {
-      if (!code) return ''
-
-      // 查找省份
-      if (type === 'province') {
-        const province = regionData.find(p => p.value === code)
-        return province ? province.label : ''
-      }
-
-      // 查找城市
-      if (type === 'city') {
-        for (const province of regionData) {
-          const city = province.children?.find(c => c.value === code)
-          if (city) {
-            return city.label
-          }
-        }
-        return ''
-      }
-
-      // 查找区县
-      if (type === 'district') {
-        for (const province of regionData) {
-          for (const city of province.children || []) {
-            const district = city.children?.find(d => d.value === code)
-            if (district) {
-              return district.label
-            }
-          }
-        }
-        return ''
-      }
-
-      return ''
-    }
-
-    // 调用API保存快递地址，获取address_id
-    const addressData = {
-      receiver_name: address.recipient,
-      phone: address.phone,
-      province: getRegionName(address.province, 'province'),
-      city: getRegionName(address.city, 'city'),
-      district: getRegionName(address.district, 'district'),
-      detail_address: address.detail_address,
-      is_default: 0
-    }
-
-    const addressResponse = await ApiService.saveShippingAddress(addressData)
-    const shippingAddressId = addressResponse.address_id
-
-    // 保存方案
-    const planData = {
-      name: '自定义方案',
-      description: '用户自定义硬件配置方案',
-      total_price: totalPrice.value,
-      hardware_ids: Object.values(selectedHardwares.value).filter(item => item !== null).map(item => item.id),
-      shipping_address_id: shippingAddressId
-    }
-
-    const data = await ApiService.savePlan(planData)
-
-    // 隐藏对话框
-    addressDialogVisible.value = false
-
-    // 重置快递地址表单
-    shippingAddress.value = {
-      recipient: '',
-      phone: '',
-      province: '',
-      city: '',
-      district: '',
-      detail_address: ''
-    }
-
-    alert('方案保存成功！')
-    router.push('/')
-  } catch (err) {
-    console.error('保存方案失败:', err)
-    alert('保存方案失败，请稍后重试')
-  }
-}
-
-// 处理地址对话框关闭
-const handleAddressClose = () => {
-  addressDialogVisible.value = false
-
-  // 重置快递地址表单
-  shippingAddress.value = {
-    recipient: '',
-    phone: '',
-    province: '',
-    city: '',
-    district: '',
-    detail_address: ''
-  }
-}
-
-// 监听已选硬件变化，自动检查兼容性
-watch(selectedHardwares, () => {
-  checkCompatibility()
-}, { deep: true })
-
-// 加载数据函数
+// 数据加载
 const fetchData = async () => {
   try {
-    // 初始化用户状态
     userStore.init()
-
-    // 检查是否已登录
     if (!userStore.isAuthenticated) {
       error.value = '请先登录后再查看硬件数据'
-      loading.value = false
+      router.push('/login')
       return
     }
 
     loading.value = true
-    await Promise.all([fetchCategories(), fetchHardwares()])
+    error.value = ''
 
-    // 检查是否有复用的方案硬件信息
-    const reusedHardwares = localStorage.getItem('reusedPlanHardwares')
-    if (reusedHardwares) {
-      try {
-        const hardwaresData = JSON.parse(reusedHardwares)
-        console.log('从localStorage加载复用的方案硬件:', hardwaresData)
+    // 并行获取分类和硬件
+    const [catData, hwData] = await Promise.all([
+      ApiService.getCategories(),
+      ApiService.getHardwares()
+    ])
 
-        // 自动选择硬件
-        selectedHardwares.value = {
-          ...selectedHardwares.value,
-          ...hardwaresData
-        }
+    categories.value = catData
+    hardwares.value = hwData
 
-        // 检查兼容性
-        checkCompatibility()
-
-        // 清除localStorage中的数据，避免下次重复使用
-        localStorage.removeItem('reusedPlanHardwares')
-        console.log('方案硬件已成功复用')
-
-        // 显示成功提示
-        setTimeout(() => {
-          alert('方案硬件已成功复用，所有硬件已自动选择')
-        }, 500)
-      } catch (parseError) {
-        console.error('解析复用方案硬件数据失败:', parseError)
-        alert('解析复用方案硬件数据失败，请稍后重试')
-      }
-    }
+    // 检查是否有复用的方案
+    handleReusedPlan()
   } catch (err) {
-    console.error('初始化数据失败:', err)
-    error.value = '初始化数据失败，请刷新页面重试'
+    error.value = err.message || '数据加载失败'
+    ElMessage.error(error.value)
   } finally {
     loading.value = false
   }
 }
 
-// 组件挂载时初始化数据
-onMounted(() => {
-  fetchData()
+const handleReusedPlan = () => {
+  const reused = localStorage.getItem('reusedPlanHardwares')
+  if (reused) {
+    try {
+      selectedHardwares.value = { ...selectedHardwares.value, ...JSON.parse(reused) }
+      localStorage.removeItem('reusedPlanHardwares')
+      ElNotification({ title: '方案已复用', message: '已为您自动选择推荐硬件', type: 'success' })
+    } catch (e) { console.error('复用解析失败', e) }
+  }
+}
+
+// 核心计算属性
+const totalPrice = computed(() => {
+  return Object.values(selectedHardwares.value)
+    .filter(Boolean)
+    .reduce((sum, item) => sum + parseFloat(item.price), 0)
 })
+
+const filteredHardwares = computed(() => {
+  return hardwares.value.filter(h => h.categoryId === activeCategory.value)
+})
+
+const allSelected = computed(() => {
+  const required = ['cpu', 'motherboard', 'memory', 'hardDrive', 'powerSupply', 'case']
+  return required.every(key => !!selectedHardwares.value[key])
+})
+
+// 交互逻辑
+const switchCategory = (id) => activeCategory.value = id
+
+const selectHardware = (hardware) => {
+  const map = { 1: 'cpu', 2: 'motherboard', 3: 'graphicsCard', 4: 'memory', 5: 'hardDrive', 6: 'powerSupply', 7: 'case' }
+  const key = map[hardware.categoryId]
+  if (key) {
+    selectedHardwares.value[key] = hardware
+    checkCompatibility()
+  }
+}
+
+const clearSelection = () => {
+  ElMessageBox.confirm('确定要清空当前所有已选配置吗？', '提示', { type: 'warning' }).then(() => {
+    selectedHardwares.value = { cpu: null, motherboard: null, graphicsCard: null, memory: null, hardDrive: null, powerSupply: null, case: null }
+  }).catch(() => { })
+}
+
+const checkCompatibility = () => {
+  const { cpu, motherboard } = selectedHardwares.value
+  if (cpu && motherboard) {
+    // 示例逻辑：简单品牌匹配
+    if ((cpu.brand === 'Intel' && motherboard.brand === '微星') || (cpu.brand === 'AMD' && motherboard.brand === '华硕')) {
+      compatibilityResult.value = { success: false, message: 'CPU与主板品牌存在潜在不兼容，建议选择同系品牌' }
+      return
+    }
+  }
+  compatibilityResult.value = { success: true, message: '' }
+}
+
+// 订单提交
+const savePlan = () => {
+  if (!allSelected.value) return
+  addressDialogVisible.value = true
+}
+
+const handleAddressSubmit = async (address) => {
+  submitting.value = true
+  try {
+    const { regionData } = await import('element-china-area-data')
+    const getName = (code, type) => {
+      if (!code) return ''
+      if (type === 'province') return regionData.find(p => p.value === code)?.label || ''
+      if (type === 'city') {
+        for (const p of regionData) {
+          const c = p.children?.find(city => city.value === code)
+          if (c) return c.label
+        }
+      }
+      if (type === 'district') {
+        for (const p of regionData) {
+          for (const c of p.children || []) {
+            const d = c.children?.find(dist => dist.value === code)
+            if (d) return d.label
+          }
+        }
+      }
+      return ''
+    }
+
+    // 1. 保存地址
+    const addressData = {
+      receiver_name: address.recipient,
+      phone: address.phone,
+      province: getName(address.province, 'province'),
+      city: getName(address.city, 'city'),
+      district: getName(address.district, 'district'),
+      detail_address: address.detail_address,
+      is_default: 0
+    }
+    const { address_id } = await ApiService.addAddress(addressData)
+
+    // 2. 创建订单
+    const orderData = {
+      plan_id: null,
+      total_price: totalPrice.value,
+      address_id,
+      hardware_ids: Object.values(selectedHardwares.value).filter(Boolean).map(h => h.id)
+    }
+    await ApiService.createOrder(orderData)
+
+    ElNotification({ title: '下单成功', message: '您的装配订单已提交处理', type: 'success' })
+    router.push('/user/orders')
+  } catch (err) {
+    ElMessage.error(err.message || '保存失败')
+  } finally {
+    submitting.value = false
+    addressDialogVisible.value = false
+  }
+}
+
+const handleAddressClose = () => addressDialogVisible.value = false
+
+watch(selectedHardwares, () => checkCompatibility(), { deep: true })
+onMounted(fetchData)
 </script>
 
 <style scoped>
+/* 保持原有布局，增加一些细节平滑度 */
 .assembly {
   min-height: 100vh;
-  background-color: #f5f5f5;
+  background-color: #f5f7fa;
+  padding-bottom: 50px;
 }
 
-/* 错误提示 */
-.error-message {
-  background-color: #fff2f0;
-  border: 1px solid #ffccc7;
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 30px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.error-content {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.error-content i {
-  color: #ff4d4f;
-  font-size: 20px;
-}
-
-.error-content span {
-  flex: 1;
-  color: #ff4d4f;
-  font-size: 14px;
-}
-
-.retry-btn {
-  padding: 8px 16px;
-  background-color: #ff4d4f;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  font-size: 14px;
-  transition: all 0.3s ease;
-}
-
-.retry-btn:hover {
-  background-color: #ff7875;
-}
-
-/* 加载状态 */
 .loading-container {
   display: flex;
   flex-direction: column;
@@ -503,97 +314,47 @@ onMounted(() => {
   justify-content: center;
   padding: 100px 0;
   gap: 20px;
-}
-
-.loading-spinner {
-  width: 40px;
-  height: 40px;
-  border: 4px solid #f00;
-  border-top: 4px solid transparent;
-  border-radius: 50%;
-  animation: spin 1s linear infinite;
-}
-
-@keyframes spin {
-  0% {
-    transform: rotate(0deg);
-  }
-
-  100% {
-    transform: rotate(360deg);
-  }
-}
-
-.loading-container p {
-  color: #666;
-  font-size: 16px;
-}
-
-/* 无硬件数据提示 */
-.no-hardware {
-  grid-column: 1 / -1;
-  text-align: center;
-  padding: 40px;
-  background-color: #f9f9f9;
-  border: 1px dashed #ddd;
-  border-radius: 8px;
-}
-
-.no-hardware p {
-  color: #999;
-  font-size: 16px;
-  margin: 0;
+  color: #909399;
 }
 
 .assembly-content {
   display: grid;
   grid-template-columns: 2fr 1fr;
-  gap: 40px;
-  margin-bottom: 60px;
+  gap: 30px;
+  margin-top: 24px;
 }
 
-/* 硬件选择区 */
-.hardware-selection {
+.hardware-selection,
+.selected-config {
   background-color: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  padding: 30px;
+  border-radius: 12px;
+  padding: 25px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
 }
 
-.hardware-selection h2 {
-  font-size: 24px;
-  margin-bottom: 30px;
-  color: #333;
-}
-
-/* 分类标签 */
 .category-tabs {
   display: flex;
   gap: 10px;
-  margin-bottom: 30px;
+  margin-bottom: 25px;
   flex-wrap: wrap;
 }
 
 .tab {
-  padding: 10px 20px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  background-color: #f9f9f9;
+  padding: 8px 18px;
+  border: 1px solid #dcdfe6;
+  border-radius: 20px;
+  background: #fff;
   cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.tab:hover {
-  background-color: #f0f0f0;
+  transition: 0.3s;
+  font-size: 14px;
 }
 
 .tab.active {
-  background-color: #f00;
+  background: #f56c6c;
   color: #fff;
-  border-color: #f00;
+  border-color: #f56c6c;
 }
 
-/* 硬件列表 */
 .hardware-list {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -602,23 +363,23 @@ onMounted(() => {
 
 .hardware-item {
   display: flex;
-  gap: 20px;
-  padding: 20px;
-  border: 1px solid #ddd;
+  gap: 15px;
+  padding: 15px;
+  border: 1px solid #ebeef5;
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.3s ease;
+  transition: 0.3s;
 }
 
 .hardware-item:hover {
-  border-color: #f00;
-  box-shadow: 0 2px 10px rgba(255, 0, 0, 0.1);
+  transform: translateY(-3px);
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.1);
+  border-color: #f56c6c;
 }
 
 .hardware-image {
-  width: 100px;
-  height: 100px;
-  flex-shrink: 0;
+  width: 80px;
+  height: 80px;
 }
 
 .hardware-image img {
@@ -627,177 +388,60 @@ onMounted(() => {
   object-fit: contain;
 }
 
-.hardware-info {
-  flex: 1;
-}
-
-.hardware-info h3 {
-  font-size: 16px;
-  margin-bottom: 10px;
-  color: #333;
-}
-
-.hardware-params {
-  font-size: 14px;
-  color: #666;
-  margin-bottom: 15px;
-  line-height: 1.4;
-}
-
-.hardware-footer {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
 .hardware-price {
-  font-size: 18px;
+  color: #f56c6c;
   font-weight: bold;
-  color: #f00;
+  font-size: 18px;
 }
 
-.hardware-stock {
-  font-size: 14px;
-  color: #999;
-}
-
-/* 已选配置区 */
-.selected-config {
-  background-color: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  padding: 30px;
-}
-
-.selected-config h2 {
-  font-size: 24px;
-  margin-bottom: 30px;
-  color: #333;
-}
-
-/* 价格计算 */
 .price-calculation {
-  margin-bottom: 30px;
-  padding: 20px;
-  background-color: #f9f9f9;
+  margin: 20px 0;
+  padding: 15px;
+  background: #fdf6f6;
   border-radius: 8px;
   text-align: center;
+  border: 1px solid #fde2e2;
 }
 
 .price-calculation h3 {
-  font-size: 24px;
-  color: #f00;
+  color: #f56c6c;
   margin: 0;
-}
-
-/* 兼容性检查 */
-.compatibility-check {
-  margin-bottom: 30px;
-}
-
-.compatibility-check h3 {
-  font-size: 18px;
-  margin-bottom: 15px;
-  color: #333;
+  font-size: 24px;
 }
 
 .compatibility-success {
+  color: #67c23a;
+  background: #f0f9eb;
+  padding: 10px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 15px;
-  background-color: #f0f9eb;
-  border: 1px solid #b7eb8f;
-  border-radius: 4px;
-  color: #52c41a;
+  gap: 8px;
 }
 
 .compatibility-error {
+  color: #f56c6c;
+  background: #fef0f0;
+  padding: 10px;
+  border-radius: 4px;
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 15px;
-  background-color: #fff2f0;
-  border: 1px solid #ffccc7;
-  border-radius: 4px;
-  color: #ff4d4f;
+  gap: 8px;
 }
 
-/* 操作按钮 */
 .action-buttons {
   display: flex;
-  gap: 15px;
-}
-
-.btn-secondary {
-  flex: 1;
-  padding: 12px;
-  background-color: #f0f0f0;
-  color: #333;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-}
-
-.btn-secondary:hover {
-  background-color: #e0e0e0;
+  gap: 12px;
+  margin-top: 20px;
 }
 
 .btn-primary {
-  flex: 2;
-  padding: 12px;
-  background-color: #f00;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
-  cursor: pointer;
-  transition: all 0.3s ease;
+  flex: 1;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background-color: #d00;
-  transform: translateY(-2px);
-}
-
-.btn-primary:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-/* 响应式设计 */
-@media (max-width: 1200px) {
+@media (max-width: 1024px) {
   .assembly-content {
     grid-template-columns: 1fr;
-  }
-
-  .hardware-list {
-    grid-template-columns: repeat(3, 1fr);
-  }
-}
-
-@media (max-width: 768px) {
-  .hardware-list {
-    grid-template-columns: 1fr;
-  }
-
-  .action-buttons {
-    flex-direction: column;
-  }
-
-  .btn-primary,
-  .btn-secondary {
-    width: 100%;
-  }
-
-  .error-content {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 10px;
-  }
-
-  .retry-btn {
-    align-self: flex-end;
   }
 }
 </style>

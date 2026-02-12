@@ -1,408 +1,248 @@
 <template>
-  <div class="forgot-password">
-    <!-- 导航栏 -->
+  <div class="forgot-password-page">
     <Header />
 
-    <div class="container">
-      <!-- 页面标题 -->
-      <h1 class="page-title">忘记密码</h1>
-
-      <!-- 错误提示 -->
-      <div v-if="error" class="error-message">
-        <div class="error-content">
-          <i class="el-icon-error"></i>
-          <span>{{ error }}</span>
-          <button class="close-btn" @click="error = ''">&times;</button>
-        </div>
-      </div>
-
-      <!-- 成功提示 -->
-      <div v-if="success" class="success-message">
-        <div class="success-content">
-          <i class="el-icon-success"></i>
-          <span>{{ success }}</span>
-          <button class="close-btn" @click="success = ''">&times;</button>
-        </div>
-      </div>
-
-      <!-- 忘记密码表单 -->
-      <div class="forgot-password-form">
-        <form @submit.prevent="resetPassword">
-          <div class="form-group">
-            <label>邮箱</label>
-            <input type="email" v-model="form.email" placeholder="请输入注册时的邮箱" required>
+    <div class="container"> <el-card class="forgot-card" shadow="hover">
+        <template #header>
+          <div class="card-header">
+            <el-icon :size="24" color="#f56c6c">
+              <Lock />
+            </el-icon>
+            <h2>重置密码</h2>
           </div>
-          <div class="form-group">
-            <label>验证码</label>
-            <div class="verification-code">
-              <input type="text" v-model="form.verificationCode" placeholder="请输入验证码" required>
-              <button type="button" class="send-code-btn" :disabled="counting" @click="sendVerificationCode">
-                {{ counting ? `${countdown}秒后重发` : '发送验证码' }}
-              </button>
+        </template>
+
+        <el-form :model="form" :rules="rules" ref="formRef" label-position="top">
+          <!-- 用户名 -->
+          <el-form-item label="用户名" prop="username">
+            <el-input v-model="form.username" placeholder="请输入您的账号名" :prefix-icon="User" />
+          </el-form-item>
+
+          <!-- 邮箱 -->
+          <el-form-item label="绑定邮箱" prop="email">
+            <el-input v-model="form.email" placeholder="注册时使用的邮箱地址" :prefix-icon="Message" />
+          </el-form-item>
+
+          <!-- 验证码 -->
+          <el-form-item label="验证码" prop="code">
+            <div class="verify-group">
+              <el-input v-model="form.code" placeholder="6位验证码" maxlength="6" />
+              <el-button type="primary" :disabled="counting || !form.email || !form.username" @click="handleSendCode"
+                :loading="sendingCode">
+                {{ counting ? `${countdown}s 后重发` : '获取验证码' }}
+              </el-button>
             </div>
-          </div>
-          <div class="form-group">
-            <label>新密码</label>
-            <input type="password" v-model="form.newPassword" placeholder="请输入新密码" required>
-          </div>
-          <div class="form-group">
-            <label>确认新密码</label>
-            <input type="password" v-model="form.confirmPassword" placeholder="请确认新密码" required>
-          </div>
+          </el-form-item>
+
+          <!-- 新密码 -->
+          <el-form-item label="新密码" prop="newPassword">
+            <el-input v-model="form.newPassword" type="password" placeholder="6-18位字母或数字" show-password
+              :prefix-icon="Lock" />
+          </el-form-item>
+
+          <!-- 确认密码 -->
+          <el-form-item label="确认新密码" prop="confirmPassword">
+            <el-input v-model="form.confirmPassword" type="password" placeholder="请再次输入新密码" show-password
+              :prefix-icon="Lock" />
+          </el-form-item>
+
           <div class="form-actions">
-            <button type="submit" class="btn-primary" :disabled="loading">重置密码</button>
-            <router-link to="/login" class="btn-secondary">返回登录</router-link>
+            <el-button type="danger" class="submit-btn" :loading="loading" @click="handleReset">
+              重置密码
+            </el-button>
+            <router-link to="/login" class="back-link">
+              <el-button link>返回登录</el-button>
+            </router-link>
           </div>
-        </form>
-      </div>
+        </el-form>
+      </el-card>
     </div>
 
-    <!-- 底部 -->
     <Footer />
   </div>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElMessage, ElNotification } from 'element-plus'
+import { User, Message, Lock } from '@element-plus/icons-vue'
+import ApiService from '../services/ApiService.js'
 import Header from '../components/Header.vue'
 import Footer from '../components/Footer.vue'
-import ApiService from '../services/ApiService.js'
 
 const router = useRouter()
+const formRef = ref(null)
 const loading = ref(false)
-const error = ref('')
-const success = ref('')
+const sendingCode = ref(false)
 const counting = ref(false)
 const countdown = ref(60)
-let countdownTimer = null
+let timer = null
 
 const form = reactive({
+  username: '',
   email: '',
-  verificationCode: '',
+  code: '',
   newPassword: '',
   confirmPassword: ''
 })
 
-// 发送验证码
-const sendVerificationCode = async () => {
-  try {
-    if (!form.email) {
-      error.value = '请输入邮箱'
-      return
+// 表单校验规则
+const rules = {
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '邮箱格式不正确', trigger: 'blur' }
+  ],
+  code: [{ required: true, message: '请输入验证码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 18, message: '长度在 6 到 18 个字符', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请确认新密码', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        if (value !== form.newPassword) {
+          callback(new Error('两次输入的密码不一致'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
     }
+  ]
+}
 
-    loading.value = true
-    error.value = ''
+// 发送验证码
+const handleSendCode = async () => {
+  sendingCode.value = true
+  try {
+    // 适配后端：send-code 需要 username 和 email
+    await ApiService.sendCode({
+      username: form.username,
+      email: form.email
+    })
 
-    // 调用发送验证码API
-    await ApiService.sendVerificationCode({ email: form.email })
-
-    success.value = '验证码已发送，请注意查收'
+    ElMessage.success('验证码已发送至您的邮箱')
     startCountdown()
   } catch (err) {
-    error.value = err.message || '发送验证码失败，请稍后重试'
-    console.error('发送验证码失败:', err)
+    ElMessage.error(err.message || '发送失败，请检查用户名和邮箱是否匹配')
   } finally {
-    loading.value = false
+    sendingCode.value = false
   }
 }
 
-// 开始倒计时
 const startCountdown = () => {
   counting.value = true
   countdown.value = 60
-
-  if (countdownTimer) {
-    clearInterval(countdownTimer)
-  }
-
-  countdownTimer = setInterval(() => {
+  timer = setInterval(() => {
     countdown.value--
     if (countdown.value <= 0) {
-      clearInterval(countdownTimer)
+      clearInterval(timer)
       counting.value = false
     }
   }, 1000)
 }
 
-// 重置密码
-const resetPassword = async () => {
-  try {
-    // 验证密码
-    if (form.newPassword !== form.confirmPassword) {
-      error.value = '两次输入的密码不一致'
-      return
-    }
+// 提交重置
+const handleReset = async () => {
+  if (!formRef.value) return
+
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return
 
     loading.value = true
-    error.value = ''
+    try {
+      // 适配后端接口参数名
+      await ApiService.resetPassword({
+        username: form.username,
+        contact: form.email,
+        code: form.code,
+        newPassword: form.newPassword
+      })
 
-    // 调用重置密码API
-    await ApiService.resetPassword({
-      email: form.email,
-      verificationCode: form.verificationCode,
-      newPassword: form.newPassword
-    })
+      ElNotification({
+        title: '重置成功',
+        message: '您的密码已成功更新，请尝试登录',
+        type: 'success'
+      })
 
-    success.value = '密码重置成功！请登录'
-    
-    // 3秒后跳转到登录页
-    setTimeout(() => {
       router.push('/login')
-    }, 3000)
-  } catch (err) {
-    error.value = err.message || '重置密码失败，请稍后重试'
-    console.error('重置密码失败:', err)
-  } finally {
-    loading.value = false
-  }
+    } catch (err) {
+      ElMessage.error(err.message || '重置失败')
+    } finally {
+      loading.value = false
+    }
+  })
 }
+
+onUnmounted(() => {
+  if (timer) clearInterval(timer)
+})
 </script>
 
 <style scoped>
-.forgot-password {
+.forgot-password-page {
   min-height: 100vh;
-  background-color: #f5f5f5;
+  background-color: #f8f9fa;
 }
 
 .container {
-  max-width: 800px;
-  margin: 0 auto;
-  padding: 40px 20px;
-}
-
-.page-title {
-  font-size: 32px;
-  color: #333;
-  margin-bottom: 40px;
-  text-align: center;
-}
-
-/* 错误提示 */
-.error-message {
-  background-color: #fff2f0;
-  border: 1px solid #ffccc7;
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 30px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.error-content {
   display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.error-content i {
-  color: #ff4d4f;
-  font-size: 20px;
-}
-
-.error-content span {
-  flex: 1;
-  color: #ff4d4f;
-  font-size: 14px;
-}
-
-/* 成功提示 */
-.success-message {
-  background-color: #f0f9eb;
-  border: 1px solid #b7eb8f;
-  border-radius: 8px;
-  padding: 20px;
-  margin-bottom: 30px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-}
-
-.success-content {
-  display: flex;
-  align-items: center;
-  gap: 15px;
-}
-
-.success-content i {
-  color: #52c41a;
-  font-size: 20px;
-}
-
-.success-content span {
-  flex: 1;
-  color: #52c41a;
-  font-size: 14px;
-}
-
-/* 关闭按钮 */
-.close-btn {
-  background: none;
-  border: none;
-  font-size: 20px;
-  cursor: pointer;
-  color: #999;
-  padding: 0;
-  width: 24px;
-  height: 24px;
-  display: flex;
-  align-items: center;
   justify-content: center;
-  border-radius: 50%;
-  transition: all 0.3s ease;
+  padding: 80px 20px;
 }
 
-.close-btn:hover {
-  background-color: rgba(0, 0, 0, 0.1);
-  color: #333;
-}
-
-/* 忘记密码表单 */
-.forgot-password-form {
-  background-color: #fff;
-  border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  padding: 40px;
-}
-
-.form-group {
-  margin-bottom: 20px;
-}
-
-.form-group label {
-  display: block;
-  margin-bottom: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  color: #333;
-}
-
-.form-group input {
+.forgot-card {
   width: 100%;
-  padding: 12px;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  transition: border-color 0.3s ease;
+  max-width: 450px;
+  border-radius: 12px;
 }
 
-.form-group input:focus {
-  outline: none;
-  border-color: #f00;
-  box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.1);
-}
-
-/* 验证码输入框 */
-.verification-code {
+.card-header {
   display: flex;
-  gap: 10px;
+  align-items: center;
+  gap: 12px;
 }
 
-.verification-code input {
-  flex: 1;
+.card-header h2 {
+  margin: 0;
+  font-size: 20px;
+  color: #303133;
 }
 
-.send-code-btn {
-  padding: 0 20px;
-  background-color: #f0f0f0;
-  color: #333;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 14px;
-  cursor: pointer;
-  transition: all 0.3s ease;
-  white-space: nowrap;
-}
-
-.send-code-btn:hover:not(:disabled) {
-  background-color: #e0e0e0;
-  border-color: #ccc;
-}
-
-.send-code-btn:disabled {
-  background-color: #f5f5f5;
-  color: #999;
-  cursor: not-allowed;
-  border-color: #e8e8e8;
+.verify-group {
+  display: flex;
+  gap: 12px;
 }
 
 .form-actions {
+  margin-top: 32px;
   display: flex;
-  gap: 20px;
-  margin-top: 40px;
+  flex-direction: column;
+  gap: 16px;
 }
 
-/* 按钮样式 */
-.btn-primary {
-  flex: 1;
-  padding: 12px;
-  background-color: #f00;
-  color: #fff;
-  border: none;
-  border-radius: 4px;
+.submit-btn {
+  width: 100%;
+  height: 44px;
   font-size: 16px;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.3s ease;
+  font-weight: bold;
 }
 
-.btn-primary:hover:not(:disabled) {
-  background-color: #d00;
-  transform: translateY(-2px);
-}
-
-.btn-primary:disabled {
-  background-color: #ccc;
-  cursor: not-allowed;
-}
-
-.btn-secondary {
-  flex: 1;
-  padding: 12px;
-  background-color: #f0f0f0;
-  color: #333;
-  border: 1px solid #ddd;
-  border-radius: 4px;
-  font-size: 16px;
+.back-link {
   text-align: center;
-  text-decoration: none;
-  transition: all 0.3s ease;
 }
 
-.btn-secondary:hover {
-  background-color: #e0e0e0;
-  border-color: #ccc;
+:deep(.el-form-item__label) {
+  font-weight: 600;
+  padding-bottom: 4px;
 }
 
-/* 响应式设计 */
-@media (max-width: 768px) {
+@media (max-width: 480px) {
   .container {
-    padding: 20px 15px;
-  }
-
-  .page-title {
-    font-size: 24px;
-    margin-bottom: 30px;
-  }
-
-  .forgot-password-form {
-    padding: 20px;
-  }
-
-  .verification-code {
-    flex-direction: column;
-  }
-
-  .send-code-btn {
-    padding: 12px;
-    text-align: center;
-  }
-
-  .form-actions {
-    flex-direction: column;
-  }
-
-  .btn-primary,
-  .btn-secondary {
-    width: 100%;
+    padding: 40px 15px;
   }
 }
 </style>

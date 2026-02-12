@@ -1,17 +1,32 @@
 <template>
   <div class="config-list">
-    <div v-if="isEmpty" class="empty-config">
-      <p>请选择硬件配置</p>
-    </div>
+    <!-- 空状态展示 -->
+    <el-empty v-if="isEmpty" :image-size="100" description="尚未选择任何硬件配置" />
+
+    <!-- 已选配置列表 -->
     <div v-else class="config-items">
-      <div v-for="(hardware, category) in selectedHardwares" :key="category" v-if="hardware" class="config-item">
-        <div class="config-category">{{ getCategoryName(category) }}</div>
-        <div class="config-info">
-          <h4 class="config-name">{{ hardware.brand }} {{ hardware.model }}</h4>
-          <p class="config-params">{{ hardware.parameters }}</p>
-          <div class="config-price">¥{{ hardware.price }}</div>
-        </div>
-      </div>
+      <template v-for="(hardware, category) in selectedHardwares" :key="category">
+        <el-card v-if="hardware" class="config-item-card" shadow="hover" :body-style="{ padding: '15px' }">
+          <div class="item-content">
+            <div class="item-badge">
+              <el-tag effect="dark" type="danger" size="small">{{ getCategoryName(category) }}</el-tag>
+            </div>
+
+            <div class="item-main">
+              <div class="item-header">
+                <h4 class="item-title">{{ hardware.brand }} {{ hardware.model }}</h4>
+                <span class="item-price">¥{{ hardware.price }}</span>
+              </div>
+
+              <el-descriptions :column="1" size="small" class="item-desc">
+                <el-descriptions-item label="核心规格">
+                  <span class="params-text">{{ hardware.parameters }}</span>
+                </el-descriptions-item>
+              </el-descriptions>
+            </div>
+          </div>
+        </el-card>
+      </template>
     </div>
   </div>
 </template>
@@ -26,12 +41,12 @@ const props = defineProps({
   }
 })
 
-// 检查是否为空
+// 检查是否所有分类都为空
 const isEmpty = computed(() => {
   return Object.values(props.selectedHardwares).every(item => item === null)
 })
 
-// 获取分类名称
+// 获取分类名称映射
 const getCategoryName = (category) => {
   const categoryMap = {
     cpu: '处理器',
@@ -48,82 +63,82 @@ const getCategoryName = (category) => {
 
 <style scoped>
 .config-list {
-  margin-bottom: 30px;
-}
-
-.empty-config {
-  text-align: center;
-  padding: 40px;
-  background-color: #f9f9f9;
-  border: 1px dashed #ddd;
-  border-radius: 8px;
-}
-
-.empty-config p {
-  color: #999;
-  font-size: 16px;
-  margin: 0;
+  margin-bottom: 20px;
 }
 
 .config-items {
   display: flex;
   flex-direction: column;
-  gap: 15px;
+  gap: 12px;
 }
 
-.config-item {
+.config-item-card {
+  border-left: 4px solid #f56c6c;
+  /* 使用项目品牌红 */
+  transition: all 0.3s ease;
+}
+
+.item-content {
   display: flex;
-  gap: 20px;
-  padding: 20px;
-  background-color: #f9f9f9;
-  border-radius: 8px;
-  border-left: 4px solid #f00;
+  gap: 16px;
 }
 
-.config-category {
-  flex: 0 0 100px;
-  font-size: 16px;
-  font-weight: 500;
-  color: #333;
+.item-badge {
+  flex: 0 0 70px;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
+  padding-top: 2px;
 }
 
-.config-info {
+.item-main {
   flex: 1;
 }
 
-.config-name {
-  font-size: 16px;
-  font-weight: 500;
-  color: #333;
-  margin: 0 0 10px 0;
+.item-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
 }
 
-.config-params {
-  font-size: 14px;
-  color: #666;
-  margin: 0 0 10px 0;
+.item-title {
+  margin: 0;
+  font-size: 15px;
+  color: #303133;
+  font-weight: 600;
+}
+
+.item-price {
+  font-size: 16px;
+  font-weight: bold;
+  color: #f56c6c;
+}
+
+.item-desc {
+  margin-top: 4px;
+}
+
+.params-text {
+  color: #606266;
+  font-size: 13px;
   line-height: 1.4;
 }
 
-.config-price {
-  font-size: 18px;
-  font-weight: bold;
-  color: #f00;
-}
-
-/* 响应式设计 */
+/* 响应式适配 */
 @media (max-width: 768px) {
-  .config-item {
+  .item-content {
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
   }
 
-  .config-category {
-    flex: 1;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #e0e0e0;
+  .item-badge {
+    flex: none;
+  }
+
+  .item-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
   }
 }
 </style>

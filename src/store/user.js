@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { USER_API_BASE_URL } from '../services/ApiService.js'
+import ApiService from '../services/ApiService.js'
 
 export const useUserStore = defineStore('user', {
   state: () => ({
@@ -11,66 +11,50 @@ export const useUserStore = defineStore('user', {
 
   getters: {
     isAuthenticated: (state) => !!state.token,
-    currentUser: (state) => state.user
+    currentUser: (state) => state.user,
+    userId: (state) => state.user?.id || state.user?.userId
   },
 
   actions: {
-    // 初始化用户状态，从localStorage加载
+    // 初始化用户状态
     init() {
       const savedUser = localStorage.getItem('user')
       const savedToken = localStorage.getItem('userToken')
 
-      if (savedUser) {
-        try {
-          this.user = JSON.parse(savedUser)
-        } catch (error) {
-          console.error('解析用户数据失败:', error)
-        }
-      }
-
       if (savedToken) {
         this.token = savedToken
+        if (savedUser) {
+          try {
+            this.user = JSON.parse(savedUser)
+          } catch (error) {
+            console.error('存储数据解析失败:', error)
+            this.logout()
+          }
+        }
       }
     },
 
     // 登录
-    async login(username, password, phone, verificationCode) {
+    async login(username, password) {
       this.isLoading = true
       this.error = null
 
       try {
-        // 调用后端登录 API
-        const response = await fetch(`${USER_API_BASE_URL}/login`, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({ username, password, phone, verificationCode })
-        })
+        // 使用 ApiService 调用后端，它会自动抛出非成功响应的错误
+        const data = await ApiService.login(username, password)
+        
+        // 这里的 data 对应后端返回的 data 字段: { user, token }
+        this.user = data.user
+        this.token = data.token
 
-        const data = await response.json()
+        // 持久化存储
+        localStorage.setItem('user', JSON.stringify(this.user))
+        localStorage.setItem('userToken', this.token)
 
-        if (data.success) {
-          // 登录成功
-          this.user = data.user || null
-          this.token = data.token
-
-          // 保存到localStorage
-          if (data.user) {
-            localStorage.setItem('user', JSON.stringify(data.user))
-          }
-          if (data.token) {
-            localStorage.setItem('userToken', data.token)
-          }
-
-          return true
-        } else {
-          this.error = data.message || data.error || '登录失败'
-          return false
-        }
+        return true
       } catch (error) {
-        console.error('登录请求失败:', error)
-        this.error = '网络错误，请稍后重试'
+        // 捕获 ApiService 抛出的后端错误消息
+        this.error = error.message || '登录失败，请检查账号密码'
         return false
       } finally {
         this.isLoading = false
@@ -82,19 +66,23 @@ export const useUserStore = defineStore('user', {
       this.user = null
       this.token = null
       this.error = null
-
-      // 清除localStorage
       localStorage.removeItem('user')
       localStorage.removeItem('userToken')
     },
 
-    // 更新用户信息
+    // 更新用户信息 (例如修改个人资料后同步 Store)
     updateUser(userInfo) {
       this.user = { ...this.user, ...userInfo }
+      localStorage.setItem('user', JSON.stringify(this.user))
+    },
 
-      // 保存到localStorage
-      if (this.user) {
-        localStorage.setItem('user', JSON.stringify(this.user))
+    // 刷新用户信息 (从后端获取最新数据)
+    async refreshUserInfo() {
+      try {
+        const userInfo = await ApiService.getUserInfo()
+        this.updateUser(userInfo)
+      } catch (error) {
+        console.error('同步用户信息失败:', error)
       }
     }
   }

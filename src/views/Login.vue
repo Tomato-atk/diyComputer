@@ -1,52 +1,45 @@
 <template>
   <div class="user-login">
-    <div class="login-container">
-      <div class="login-header">
-        <div class="login-icon">
-          <component is="Key" class="el-icon"></component>
-        </div>
-        <h1>用户登录</h1>
-        <p>请输入您的账号信息</p>
-      </div>
-      <div class="login-form">
-        <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-position="top">
-          <el-form-item prop="username" label="请输入用户名">
-            <el-input v-model="loginForm.username" placeholder="请输入您的用户名" :prefix-icon="User"
-              class="form-input"></el-input>
-          </el-form-item>
-          <el-form-item prop="password" label="请输入密码">
-            <el-input v-model="loginForm.password" :type="passwordVisible ? 'text' : 'password'" placeholder="请输入您的密码"
-              :prefix-icon="Lock" class="form-input" @keyup.enter="login">
-              <template #suffix>
-                <span class="password-toggle" @click="togglePasswordVisibility">
-                  <el-icon :size="20">
-                    <component :is="passwordVisible ? View : Hide" />
-                  </el-icon>
-                </span>
-              </template>
-            </el-input>
-          </el-form-item>
-          <el-form-item class="remember-forgot">
-            <el-checkbox v-model="loginForm.remember" class="remember-checkbox">记住密码</el-checkbox>
-            <router-link to="/forgot-password" type="primary" class="forgot-link">忘记密码？</router-link>
-          </el-form-item>
-          <el-form-item>
-            <el-button type="primary" @click="login" class="login-btn">
-              <span v-if="!loading">登录</span>
-              <el-icon v-else class="is-loading">
-                <Loading />
+    <div class="login-wrapper">
+      <el-card class="login-card" shadow="hover">
+        <template #header>
+          <div class="login-header">
+            <div class="login-icon">
+              <el-icon :size="40" color="#fff">
+                <Key />
               </el-icon>
+            </div>
+            <h1>用户登录</h1>
+            <p>专业的电脑DIY装配选配系统</p>
+          </div>
+        </template>
+
+        <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-position="top" @submit.prevent>
+          <el-form-item prop="username" label="用户名">
+            <el-input v-model="loginForm.username" placeholder="请输入您的用户名" :prefix-icon="User" clearable />
+          </el-form-item>
+
+          <el-form-item prop="password" label="密码">
+            <el-input v-model="loginForm.password" :type="passwordVisible ? 'text' : 'password'" placeholder="请输入您的密码"
+              :prefix-icon="Lock" show-password @keyup.enter="handleLogin" />
+          </el-form-item>
+
+          <div class="remember-forgot">
+            <el-checkbox v-model="loginForm.remember">记住密码</el-checkbox>
+            <router-link to="/forgot-password" class="forgot-link">忘记密码？</router-link>
+          </div>
+
+          <el-form-item>
+            <el-button type="danger" @click="handleLogin" class="login-btn" :loading="userStore.isLoading">
+              {{ userStore.isLoading ? '正在登录...' : '立即登录' }}
             </el-button>
           </el-form-item>
-          <el-form-item class="register-link">
-            <span>还没有账号？</span>
-            <router-link to="/register" class="register-btn">立即注册</router-link>
-          </el-form-item>
+
+          <div class="register-tip">
+            还没有账号？<router-link to="/register">立即注册</router-link>
+          </div>
         </el-form>
-      </div>
-      <div class="login-footer">
-        <p>© 2026 电脑配置系统</p>
-      </div>
+      </el-card>
     </div>
   </div>
 </template>
@@ -54,16 +47,15 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { User, Lock, Loading, View, Hide, Phone, Message } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { User, Lock, Key } from '@element-plus/icons-vue'
 import { useUserStore } from '../store/user.js'
 
 const router = useRouter()
+const userStore = useUserStore()
 const loginFormRef = ref(null)
 const passwordVisible = ref(false)
-const loading = ref(false)
-const userStore = useUserStore()
 
-// 组件挂载时初始化用户状态
 onMounted(() => {
   userStore.init()
 })
@@ -75,45 +67,28 @@ const loginForm = reactive({
 })
 
 const rules = {
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' }
-  ],
-  password: [
-    { required: true, message: '请输入密码', trigger: 'blur' }
-  ]
+  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入密码', trigger: 'blur' }]
 }
 
-const togglePasswordVisibility = () => {
-  passwordVisible.value = !passwordVisible.value
-}
+const handleLogin = async () => {
+  if (!loginFormRef.value) return
 
-const login = async () => {
-  if (loginFormRef.value) {
-    loginFormRef.value.validate(async (valid) => {
-      if (valid) {
-        loading.value = true
-        try {
-          const success = await userStore.login(loginForm.username, loginForm.password)
-
-          console.log('登录请求返回结果:', success);
-          console.log('userStore.error:', userStore.error);
-
-          if (success) {
-            // 登录成功，跳转到首页
-            router.push('/')
-          } else {
-            // 登录失败，显示错误信息
-            alert(userStore.error || '登录失败')
-          }
-        } catch (error) {
-          console.error('登录失败:', error)
-          alert('登录失败，请稍后重试')
-        } finally {
-          loading.value = false
+  await loginFormRef.value.validate(async (valid) => {
+    if (valid) {
+      try {
+        const success = await userStore.login(loginForm.username, loginForm.password)
+        if (success) {
+          ElMessage.success('登录成功，欢迎回来')
+          router.push('/')
+        } else {
+          ElMessage.error(userStore.error || '登录失败')
         }
+      } catch (error) {
+        ElMessage.error('服务器连接失败，请稍后重试')
       }
-    })
-  }
+    }
+  })
 }
 </script>
 
@@ -124,67 +99,42 @@ const login = async () => {
   align-items: center;
   justify-content: center;
   background-color: #f8f9fa;
+  padding: 20px;
 }
 
-.login-container {
-  background-color: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  padding: 40px;
+.login-card {
   width: 400px;
-  max-width: 90%;
-  transition: all 0.3s ease;
+  max-width: 100%;
+  border-radius: 12px;
 }
 
 .login-header {
   text-align: center;
-  margin-bottom: 30px;
 }
 
 .login-icon {
-  width: 80px;
-  height: 80px;
-  background-color: #409eff;
+  width: 72px;
+  height: 72px;
+  background-color: #f56c6c;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin: 0 auto 20px;
-}
-
-.login-icon .el-icon {
-  font-size: 40px;
-  color: #fff;
+  margin: 0 auto 16px;
+  box-shadow: 0 4px 12px rgba(245, 108, 108, 0.3);
 }
 
 .login-header h1 {
-  font-size: 28px;
+  font-size: 24px;
   color: #303133;
-  margin-bottom: 8px;
+  margin: 0 0 8px;
   font-weight: 600;
 }
 
 .login-header p {
   color: #909399;
   font-size: 14px;
-  margin-bottom: 0;
-}
-
-.login-form {
-  margin-top: 10px;
-}
-
-.form-input {
-  border-radius: 8px;
-  transition: all 0.3s ease;
-}
-
-.form-input:hover {
-  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
-}
-
-.form-input.is-focus .el-input__wrapper {
-  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.3);
+  margin: 0;
 }
 
 .remember-forgot {
@@ -194,145 +144,50 @@ const login = async () => {
   margin-bottom: 24px;
 }
 
-.remember-checkbox {
-  font-size: 14px;
-  color: #606266;
-  cursor: pointer;
-}
-
 .forgot-link {
-  margin-left: 20px;
+  font-size: 14px;
+  color: #f56c6c;
+  text-decoration: none;
 }
 
-.register-link {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: 8px;
+.forgot-link:hover {
+  text-decoration: underline;
+}
+
+.login-btn {
+  width: 100%;
+  height: 44px;
+  font-size: 16px;
+  font-weight: 600;
+  border-radius: 8px;
+}
+
+.register-tip {
+  text-align: center;
   margin-top: 16px;
   font-size: 14px;
   color: #606266;
 }
 
-.register-btn {
-  color: #409eff;
+.register-tip a {
+  color: #f56c6c;
   text-decoration: none;
   font-weight: 600;
-  padding: 4px 12px;
-  border-radius: 4px;
-  transition: all 0.3s ease;
+  margin-left: 4px;
 }
 
-.register-btn:hover {
-  color: #66b1ff;
-  background-color: rgba(64, 158, 255, 0.1);
+.register-tip a:hover {
+  text-decoration: underline;
 }
 
-.login-btn {
-  width: 100%;
-  padding: 12px;
-  font-size: 16px;
+:deep(.el-form-item__label) {
   font-weight: 600;
-  border-radius: 8px;
-  transition: all 0.3s ease;
-  background-color: #409eff;
-  border: none;
-  color: #fff;
-}
-
-.login-btn:hover {
-  background-color: #66b1ff;
-}
-
-.login-btn:active {
-  background-color: #3a8ee6;
-}
-
-.password-toggle {
-  cursor: pointer;
-  color: #909399;
-  transition: color 0.3s ease;
-  padding: 8px;
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.password-toggle:hover {
-  color: #409eff;
-}
-
-.login-footer {
-  text-align: center;
-  margin-top: 24px;
-  padding-top: 16px;
-  border-top: 1px solid #ebeef5;
-}
-
-.login-footer p {
-  color: #c0c4cc;
-  font-size: 12px;
-  margin: 0;
-}
-
-/* 响应式设计 */
-@media (max-width: 768px) {
-  .login-container {
-    padding: 32px 24px;
-    width: 100%;
-    margin: 0 20px;
-  }
-
-  .login-header h1 {
-    font-size: 24px;
-  }
-
-  .login-icon {
-    width: 64px;
-    height: 64px;
-  }
-
-  .login-icon .el-icon {
-    font-size: 32px;
-  }
+  padding-bottom: 4px;
 }
 
 @media (max-width: 480px) {
-  .login-container {
-    padding: 24px 20px;
-  }
-
-  .login-header h1 {
-    font-size: 22px;
-  }
-
-  .remember-forgot {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 8px;
-  }
-
-  .login-btn {
+  .login-card {
     padding: 10px;
-    font-size: 14px;
   }
-
-  .form-input {
-    margin-bottom: 12px;
-  }
-}
-
-.el-form-item {
-  margin-bottom: 20px;
-}
-
-.el-form-item__error {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  margin-top: 4px;
-  font-size: 12px;
-  color: #f56c6c;
 }
 </style>
