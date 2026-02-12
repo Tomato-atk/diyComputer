@@ -142,13 +142,45 @@ router.get('/hardware/:id', adminAuth, async (req, res) => {
 // 添加新硬件
 router.post('/hardware', adminAuth, async (req, res) => {
   try {
-    const { brand, model, price, categoryId, stock, parameters, imageUrl, status } = req.body;
+    let { brand, model, price, categoryId, stock, parameters, imageUrl, status } = req.body;
 
+    // 去除品牌和型号中的空格
+    brand = brand ? brand.trim() : '';
+    model = model ? model.trim() : '';
+
+    console.log('接收到的硬件数据:', { brand, model, price, categoryId, stock, parameters, imageUrl, status });
+
+    // 检查是否已存在相同名称的硬件
+    console.log('开始检查重复硬件，品牌:', brand, '型号:', model);
+
+    // 先查询所有硬件，查看数据库中的实际存储情况
+    const [allHardware] = await pool.execute(
+      'SELECT hardware_id, brand, model, TRIM(brand) as trimmed_brand, TRIM(model) as trimmed_model FROM hardware_info'
+    );
+    console.log('数据库中的所有硬件:', allHardware);
+
+    // 检查是否有重复的硬件
+    const duplicateHardware = allHardware.find(item => {
+      const isBrandMatch = item.trimmed_brand === brand;
+      const isModelMatch = item.trimmed_model === model;
+      console.log('检查硬件:', item.hardware_id, '品牌匹配:', isBrandMatch, '型号匹配:', isModelMatch);
+      return isBrandMatch && isModelMatch;
+    });
+
+    console.log('发现的重复硬件:', duplicateHardware);
+
+    if (duplicateHardware) {
+      console.log('发现重复硬件:', duplicateHardware);
+      return res.status(409).json({ error: '重复硬件已经插入此硬件' });
+    }
+
+    console.log('没有发现重复硬件，开始插入');
     const [result] = await pool.execute(
       'INSERT INTO hardware_info (brand, model, price, category_id, stock, parameters, image_url, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       [brand, model, price, categoryId, stock || 0, parameters || '', imageUrl || '', status || 'online']
     );
 
+    console.log('插入成功，硬件ID:', result.insertId);
     res.json({ success: true, data: { id: result.insertId, brand, model, price, categoryId, stock, parameters, imageUrl, status } });
   } catch (error) {
     console.error('添加硬件失败:', error);
@@ -238,11 +270,17 @@ router.get('/plans/:id', adminAuth, async (req, res) => {
 // 订单管理接口
 router.get('/orders', adminAuth, async (req, res) => {
   try {
-    // 管理员可以查看所有订单
+    // 管理员可以查看所有订单，包含收货地址信息
     const [rows] = await pool.execute(`
-      SELECT o.order_id, o.user_id, o.total_price, o.order_time, o.status_id, os.status_name 
+      SELECT o.order_id, o.user_id, o.total_price, o.order_time, o.status_id, os.status_name, 
+             CASE 
+               WHEN sa.province = sa.city THEN CONCAT(sa.city, sa.district, sa.detail_address)
+               ELSE CONCAT(sa.province, sa.city, sa.district, sa.detail_address)
+             END as shipping_address,
+             sa.receiver_name, sa.phone
       FROM orders o 
       LEFT JOIN order_status os ON o.status_id = os.status_id
+      LEFT JOIN shipping_address sa ON o.shipping_address_id = sa.address_id
     `);
     res.json(rows);
   } catch (error) {
@@ -254,11 +292,17 @@ router.get('/orders', adminAuth, async (req, res) => {
 router.get('/orders/:id', adminAuth, async (req, res) => {
   try {
     const { id } = req.params;
-    // 管理员可以查看所有订单详情
+    // 管理员可以查看所有订单详情，包含收货地址信息
     const [rows] = await pool.execute(`
-      SELECT o.order_id, o.user_id, o.total_price, o.order_time, o.status_id, os.status_name 
+      SELECT o.order_id, o.user_id, o.total_price, o.order_time, o.status_id, os.status_name, 
+             CASE 
+               WHEN sa.province = sa.city THEN CONCAT(sa.city, sa.district, sa.detail_address)
+               ELSE CONCAT(sa.province, sa.city, sa.district, sa.detail_address)
+             END as shipping_address,
+             sa.receiver_name, sa.phone, sa.province, sa.city, sa.district, sa.detail_address
       FROM orders o 
       LEFT JOIN order_status os ON o.status_id = os.status_id
+      LEFT JOIN shipping_address sa ON o.shipping_address_id = sa.address_id
       WHERE o.order_id = ?
     `, [id]);
     res.json(rows[0]);
@@ -322,6 +366,10 @@ router.get('/stats', adminAuth, async (req, res) => {
     // 获取方案总数
     const [planCount] = await pool.execute('SELECT COUNT(*) as count FROM assembly_plan');
 
+    // 获取总销售额
+    const [revenueResult] = await pool.execute('SELECT SUM(total_price) as revenue FROM orders');
+    const totalRevenue = revenueResult[0].revenue || 0;
+
     // 获取订单趋势数据（过去6个月）
     const [orderTrend] = await pool.execute(`
       SELECT 
@@ -349,6 +397,7 @@ router.get('/stats', adminAuth, async (req, res) => {
       orderCount: orderCount[0].count,
       hardwareCount: hardwareCount[0].count,
       planCount: planCount[0].count,
+      revenue: totalRevenue,
       orderTrend: orderTrend,
       orderStatus: orderStatus
     });

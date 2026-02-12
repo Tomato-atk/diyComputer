@@ -83,6 +83,12 @@ class ApiService {
     return this.request(url)
   }
 
+  // 获取订单硬件信息
+  async getOrderHardware(orderId) {
+    const url = `${API_BASE_URL}/orders/${orderId}/hardware`
+    return this.request(url)
+  }
+
   // 获取用户列表
   async getUsers() {
     const url = `${API_BASE_URL}/users`
@@ -93,6 +99,15 @@ class ApiService {
   async getUserById(id) {
     const url = `${API_BASE_URL}/users/${id}`
     return this.request(url)
+  }
+
+  // 切换用户状态
+  async toggleUserStatus(id, status) {
+    const url = `${API_BASE_URL}/users/${id}`
+    return this.request(url, {
+      method: 'PUT',
+      body: JSON.stringify({ status })
+    })
   }
 
   // 管理员登录

@@ -9,7 +9,7 @@
         <div class="error-content">
           <i class="el-icon-error"></i>
           <span>{{ error }}</span>
-          <button class="retry-btn" @click="onMounted">重试</button>
+          <button class="retry-btn" @click="fetchData">重试</button>
         </div>
       </div>
 
@@ -59,43 +59,7 @@
           <h2>已选配置</h2>
 
           <!-- 配置列表 -->
-          <div class="config-list">
-            <div class="config-item" :class="{ selected: selectedHardwares.cpu }">
-              <span class="config-label">CPU</span>
-              <span class="config-value">{{ selectedHardwares.cpu ? selectedHardwares.cpu.brand + ' ' +
-                selectedHardwares.cpu.model : '未选择' }}</span>
-            </div>
-            <div class="config-item" :class="{ selected: selectedHardwares.motherboard }">
-              <span class="config-label">主板</span>
-              <span class="config-value">{{ selectedHardwares.motherboard ? selectedHardwares.motherboard.brand + ' ' +
-                selectedHardwares.motherboard.model : '未选择' }}</span>
-            </div>
-            <div class="config-item" :class="{ selected: selectedHardwares.graphicsCard }">
-              <span class="config-label">显卡</span>
-              <span class="config-value">{{ selectedHardwares.graphicsCard ? selectedHardwares.graphicsCard.brand + ' '
-                + selectedHardwares.graphicsCard.model : '未选择' }}</span>
-            </div>
-            <div class="config-item" :class="{ selected: selectedHardwares.memory }">
-              <span class="config-label">内存</span>
-              <span class="config-value">{{ selectedHardwares.memory ? selectedHardwares.memory.brand + ' ' +
-                selectedHardwares.memory.model : '未选择' }}</span>
-            </div>
-            <div class="config-item" :class="{ selected: selectedHardwares.hardDrive }">
-              <span class="config-label">硬盘</span>
-              <span class="config-value">{{ selectedHardwares.hardDrive ? selectedHardwares.hardDrive.brand + ' ' +
-                selectedHardwares.hardDrive.model : '未选择' }}</span>
-            </div>
-            <div class="config-item" :class="{ selected: selectedHardwares.powerSupply }">
-              <span class="config-label">电源</span>
-              <span class="config-value">{{ selectedHardwares.powerSupply ? selectedHardwares.powerSupply.brand + ' ' +
-                selectedHardwares.powerSupply.model : '未选择' }}</span>
-            </div>
-            <div class="config-item" :class="{ selected: selectedHardwares.case }">
-              <span class="config-label">机箱</span>
-              <span class="config-value">{{ selectedHardwares.case ? selectedHardwares.case.brand + ' ' +
-                selectedHardwares.case.model : '未选择' }}</span>
-            </div>
-          </div>
+          <ConfigList :selectedHardwares="selectedHardwares" />
 
           <!-- 价格计算 -->
           <div class="price-calculation">
@@ -123,15 +87,22 @@
         </div>
       </div>
     </div>
+
+    <!-- 快递地址填写对话框 -->
+    <AddressDialog :visible="addressDialogVisible" :address="shippingAddress" @close="handleAddressClose"
+      @submit="handleAddressSubmit" />
+
   </div>
 </template>
 
 <script setup>
 import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import ApiService from '../services/ApiService.js'
-import { useUserStore } from '../store/user.js'
-import Header from '../components/Header.vue'
+import ApiService from '../../services/ApiService.js'
+import { useUserStore } from '../../store/user.js'
+import Header from '../../components/Header.vue'
+import AddressDialog from '../../components/AddressDialog.vue'
+import ConfigList from './ConfigList.vue'
 
 const router = useRouter()
 const userStore = useUserStore()
@@ -156,6 +127,21 @@ const selectedHardwares = ref({
   powerSupply: null,
   case: null
 })
+
+// 快递地址对话框
+const addressDialogVisible = ref(false)
+
+// 快递地址表单
+const shippingAddress = ref({
+  recipient: '',
+  phone: '',
+  province: '',
+  city: '',
+  district: '',
+  detail_address: ''
+})
+
+
 
 // 获取JWT token
 const getToken = () => {
@@ -189,7 +175,7 @@ const fetchHardwares = async () => {
       price: item.price,
       stock: item.stock || 0,
       parameters: item.parameters || '',
-      imageUrl: 'https://via.placeholder.com/100'
+      imageUrl: item.image_url || 'https://via.placeholder.com/100'
     }))
   } catch (err) {
     console.error('获取硬件数据失败:', err)
@@ -209,9 +195,12 @@ const filteredHardwares = computed(() => {
   return hardwares.value.filter(hardware => hardware.categoryId === activeCategory.value)
 })
 
-// 检查是否所有硬件都已选择
+// 检查是否所有必须的硬件都已选择
 const allSelected = computed(() => {
-  return Object.values(selectedHardwares.value).every(item => item !== null)
+  // 必须有的硬件：CPU、主板、内存、硬盘、电源、机箱
+  // 可选的硬件：显卡
+  const requiredCategories = ['cpu', 'motherboard', 'memory', 'hardDrive', 'powerSupply', 'case']
+  return requiredCategories.every(category => selectedHardwares.value[category] !== null)
 })
 
 // 切换硬件分类
@@ -283,16 +272,93 @@ const savePlan = async () => {
     return
   }
 
+  // 显示快递地址填写对话框
+  addressDialogVisible.value = true
+}
+
+// 处理地址提交
+const handleAddressSubmit = async (address) => {
   try {
+    // 先保存快递地址
+    console.log('保存快递地址:', address)
+
+    // 从element-china-area-data库导入地区数据，用于转换地区代码为名称
+    const { regionData } = await import('element-china-area-data')
+
+    // 转换地区代码为地区名称
+    const getRegionName = (code, type) => {
+      if (!code) return ''
+
+      // 查找省份
+      if (type === 'province') {
+        const province = regionData.find(p => p.value === code)
+        return province ? province.label : ''
+      }
+
+      // 查找城市
+      if (type === 'city') {
+        for (const province of regionData) {
+          const city = province.children?.find(c => c.value === code)
+          if (city) {
+            return city.label
+          }
+        }
+        return ''
+      }
+
+      // 查找区县
+      if (type === 'district') {
+        for (const province of regionData) {
+          for (const city of province.children || []) {
+            const district = city.children?.find(d => d.value === code)
+            if (district) {
+              return district.label
+            }
+          }
+        }
+        return ''
+      }
+
+      return ''
+    }
+
+    // 调用API保存快递地址，获取address_id
+    const addressData = {
+      receiver_name: address.recipient,
+      phone: address.phone,
+      province: getRegionName(address.province, 'province'),
+      city: getRegionName(address.city, 'city'),
+      district: getRegionName(address.district, 'district'),
+      detail_address: address.detail_address,
+      is_default: 0
+    }
+
+    const addressResponse = await ApiService.saveShippingAddress(addressData)
+    const shippingAddressId = addressResponse.address_id
+
+    // 保存方案
     const planData = {
       name: '自定义方案',
       description: '用户自定义硬件配置方案',
       total_price: totalPrice.value,
-      hardware_ids: Object.values(selectedHardwares.value).map(item => item.id),
-      shipping_address_id: 1 // 默认收货地址ID
+      hardware_ids: Object.values(selectedHardwares.value).filter(item => item !== null).map(item => item.id),
+      shipping_address_id: shippingAddressId
     }
 
     const data = await ApiService.savePlan(planData)
+
+    // 隐藏对话框
+    addressDialogVisible.value = false
+
+    // 重置快递地址表单
+    shippingAddress.value = {
+      recipient: '',
+      phone: '',
+      province: '',
+      city: '',
+      district: '',
+      detail_address: ''
+    }
 
     alert('方案保存成功！')
     router.push('/')
@@ -302,24 +368,82 @@ const savePlan = async () => {
   }
 }
 
+// 处理地址对话框关闭
+const handleAddressClose = () => {
+  addressDialogVisible.value = false
+
+  // 重置快递地址表单
+  shippingAddress.value = {
+    recipient: '',
+    phone: '',
+    province: '',
+    city: '',
+    district: '',
+    detail_address: ''
+  }
+}
+
 // 监听已选硬件变化，自动检查兼容性
 watch(selectedHardwares, () => {
   checkCompatibility()
 }, { deep: true })
 
-// 组件挂载时初始化数据
-onMounted(async () => {
+// 加载数据函数
+const fetchData = async () => {
   try {
     // 初始化用户状态
     userStore.init()
+
+    // 检查是否已登录
+    if (!userStore.isAuthenticated) {
+      error.value = '请先登录后再查看硬件数据'
+      loading.value = false
+      return
+    }
+
     loading.value = true
     await Promise.all([fetchCategories(), fetchHardwares()])
+
+    // 检查是否有复用的方案硬件信息
+    const reusedHardwares = localStorage.getItem('reusedPlanHardwares')
+    if (reusedHardwares) {
+      try {
+        const hardwaresData = JSON.parse(reusedHardwares)
+        console.log('从localStorage加载复用的方案硬件:', hardwaresData)
+
+        // 自动选择硬件
+        selectedHardwares.value = {
+          ...selectedHardwares.value,
+          ...hardwaresData
+        }
+
+        // 检查兼容性
+        checkCompatibility()
+
+        // 清除localStorage中的数据，避免下次重复使用
+        localStorage.removeItem('reusedPlanHardwares')
+        console.log('方案硬件已成功复用')
+
+        // 显示成功提示
+        setTimeout(() => {
+          alert('方案硬件已成功复用，所有硬件已自动选择')
+        }, 500)
+      } catch (parseError) {
+        console.error('解析复用方案硬件数据失败:', parseError)
+        alert('解析复用方案硬件数据失败，请稍后重试')
+      }
+    }
   } catch (err) {
     console.error('初始化数据失败:', err)
     error.value = '初始化数据失败，请刷新页面重试'
   } finally {
     loading.value = false
   }
+}
+
+// 组件挂载时初始化数据
+onMounted(() => {
+  fetchData()
 })
 </script>
 
@@ -549,41 +673,6 @@ onMounted(async () => {
   font-size: 24px;
   margin-bottom: 30px;
   color: #333;
-}
-
-/* 配置列表 */
-.config-list {
-  margin-bottom: 30px;
-}
-
-.config-item {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 15px;
-  border-bottom: 1px solid #eee;
-  transition: all 0.3s ease;
-}
-
-.config-item:last-child {
-  border-bottom: none;
-}
-
-.config-item.selected {
-  background-color: #f9f9f9;
-  border-left: 4px solid #f00;
-}
-
-.config-label {
-  font-weight: bold;
-  color: #333;
-}
-
-.config-value {
-  color: #666;
-  text-align: right;
-  flex: 1;
-  margin-left: 20px;
 }
 
 /* 价格计算 */

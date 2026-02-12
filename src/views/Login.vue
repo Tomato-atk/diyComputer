@@ -54,7 +54,7 @@
 <script setup>
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { Key, User, Lock, Loading, View, Hide } from '@element-plus/icons-vue'
+import { User, Lock, Loading, View, Hide, Phone, Message } from '@element-plus/icons-vue'
 import { useUserStore } from '../store/user.js'
 
 const router = useRouter()
@@ -94,13 +94,16 @@ const login = async () => {
         loading.value = true
         try {
           const success = await userStore.login(loginForm.username, loginForm.password)
-          
+
+          console.log('登录请求返回结果:', success);
+          console.log('userStore.error:', userStore.error);
+
           if (success) {
             // 登录成功，跳转到首页
             router.push('/')
           } else {
             // 登录失败，显示错误信息
-            alert(userStore.error || '用户名或密码错误')
+            alert(userStore.error || '登录失败')
           }
         } catch (error) {
           console.error('登录失败:', error)
@@ -111,10 +114,6 @@ const login = async () => {
       }
     })
   }
-}
-
-const forgotPassword = () => {
-  alert('忘记密码功能暂未实现，请联系系统管理员')
 }
 </script>
 

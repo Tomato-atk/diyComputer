@@ -20,6 +20,7 @@
           <el-option label="已完成" value="已完成"></el-option>
           <el-option label="已取消" value="已取消"></el-option>
         </el-select>
+        <el-button type="primary" @click="fetchOrders">刷新订单列表</el-button>
       </div>
 
       <!-- 错误信息显示 -->
@@ -40,6 +41,11 @@
           <el-table-column prop="total_price" label="总价" width="120">
             <template #default="scope">
               ¥{{ scope.row.total_price }}
+            </template>
+          </el-table-column>
+          <el-table-column prop="shipping_address" label="收货地址" min-width="200">
+            <template #default="scope">
+              {{ scope.row.shipping_address || '未知' }}
             </template>
           </el-table-column>
           <el-table-column label="下单时间">
@@ -393,6 +399,7 @@ const handleCurrentChange = (current) => {
   display: flex;
   gap: 20px;
   margin-bottom: 20px;
+  align-items: center;
 }
 
 .search-input {

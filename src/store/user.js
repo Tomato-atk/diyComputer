@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { API_BASE_URL } from '../services/ApiService.js'
+import { USER_API_BASE_URL } from '../services/ApiService.js'
 
 export const useUserStore = defineStore('user', {
   state: () => ({
@@ -34,18 +34,18 @@ export const useUserStore = defineStore('user', {
     },
 
     // 登录
-    async login(username, password) {
+    async login(username, password, phone, verificationCode) {
       this.isLoading = true
       this.error = null
 
       try {
         // 调用后端登录 API
-        const response = await fetch(`${API_BASE_URL}/login`, {
+        const response = await fetch(`${USER_API_BASE_URL}/login`, {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json'
           },
-          body: JSON.stringify({ username, password })
+          body: JSON.stringify({ username, password, phone, verificationCode })
         })
 
         const data = await response.json()

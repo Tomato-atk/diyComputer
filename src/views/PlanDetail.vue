@@ -1,7 +1,7 @@
 <template>
   <div class="plan-detail">
     <!-- 页面标题 -->
-    <Header title="方案详情" subtitle="查看装配方案的详细配置和硬件列表" />
+    <Header />
 
 
     <div class="container">
@@ -98,11 +98,16 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useUserStore } from '../store/user.js'
 import { API_BASE_URL } from '../services/ApiService.js'
 import Header from '../components/Header.vue'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
+
+// 初始化用户状态
+userStore.init()
 
 const planId = ref(parseInt(route.params.id))
 const plan = ref(null)
@@ -117,7 +122,18 @@ const getPlanDetail = async () => {
   error.value = null
 
   try {
-    const response = await fetch(`${API_BASE_URL}/plans/${planId.value}`)
+    // 构建请求头，包含认证令牌
+    const headers = {
+      'Content-Type': 'application/json'
+    }
+
+    if (userStore.token) {
+      headers.Authorization = `Bearer ${userStore.token}`
+    }
+
+    const response = await fetch(`${API_BASE_URL}/plans/${planId.value}`, {
+      headers
+    })
     if (!response.ok) {
       throw new Error('获取方案详情失败')
     }
@@ -143,7 +159,18 @@ const getPlanHardwares = async () => {
   if (!plan.value || !plan.value.hardwareIds) return
 
   try {
-    const response = await fetch(`${API_BASE_URL}/plans/${planId.value}/hardware`)
+    // 构建请求头，包含认证令牌
+    const headers = {
+      'Content-Type': 'application/json'
+    }
+
+    if (userStore.token) {
+      headers.Authorization = `Bearer ${userStore.token}`
+    }
+
+    const response = await fetch(`${API_BASE_URL}/plans/${planId.value}/hardware`, {
+      headers
+    })
     if (response.ok) {
       const data = await response.json()
       if (data.success) {
@@ -165,8 +192,19 @@ const getPlanHardwaresFallback = async () => {
   if (!plan.value || !plan.value.hardwareIds) return
 
   try {
+    // 构建请求头，包含认证令牌
+    const headers = {
+      'Content-Type': 'application/json'
+    }
+
+    if (userStore.token) {
+      headers.Authorization = `Bearer ${userStore.token}`
+    }
+
     const hardwarePromises = plan.value.hardwareIds.map(id =>
-      fetch(`${API_BASE_URL}/hardware/${id}`).then(res => res.json())
+      fetch(`${API_BASE_URL}/hardware/${id}`, {
+        headers
+      }).then(res => res.json())
     )
 
     const results = await Promise.all(hardwarePromises)
@@ -181,7 +219,18 @@ const getPlanHardwaresFallback = async () => {
 // 获取其他方案（用于对比）
 const getOtherPlans = async () => {
   try {
-    const response = await fetch(`${API_BASE_URL}/plans`)
+    // 构建请求头，包含认证令牌
+    const headers = {
+      'Content-Type': 'application/json'
+    }
+
+    if (userStore.token) {
+      headers.Authorization = `Bearer ${userStore.token}`
+    }
+
+    const response = await fetch(`${API_BASE_URL}/plans`, {
+      headers
+    })
     if (response.ok) {
       const data = await response.json()
       if (data.success) {
@@ -200,13 +249,94 @@ const reusePlan = async () => {
   if (!plan.value) return
 
   try {
-    // 这里可以实现真正的复用逻辑
-    // 例如调用API或存储到localStorage
-    alert('方案已成功复用！')
+    // 获取方案硬件信息
+    if (planHardwares.value.length === 0) {
+      throw new Error('方案硬件信息未加载完成')
+    }
+
+    console.log('方案硬件信息:', planHardwares.value)
+
+    // 按类别ID分类硬件
+    const categoryIdMap = {
+      1: 'cpu',
+      2: 'motherboard',
+      3: 'graphicsCard',
+      4: 'memory',
+      5: 'hardDrive',
+      6: 'powerSupply',
+      7: 'case'
+    }
+
+    // 按类别名称分类硬件
+    const categoryNameMap = {
+      'CPU': 'cpu',
+      '主板': 'motherboard',
+      '显卡': 'graphicsCard',
+      '内存': 'memory',
+      '硬盘': 'hardDrive',
+      '电源': 'powerSupply',
+      '机箱': 'case'
+    }
+
+    const selectedHardwares = {}
+
+    // 遍历硬件列表，按类别存储
+    planHardwares.value.forEach(hardware => {
+      console.log('处理硬件:', hardware)
+
+      let categoryKey = null
+      let categoryId = hardware.categoryId || hardware.category_id
+
+      // 优先根据categoryId判断类别
+      if (categoryId && categoryIdMap[categoryId]) {
+        categoryKey = categoryIdMap[categoryId]
+        console.log('根据categoryId判断类别:', categoryId, categoryKey)
+      } else {
+        // 根据硬件品牌和型号判断类别
+        const hardwareInfo = (hardware.brand || '') + ' ' + (hardware.model || '') + ' ' + (hardware.name || '') + ' ' + (hardware.description || '')
+
+        for (const [categoryName, key] of Object.entries(categoryNameMap)) {
+          if (hardwareInfo.includes(categoryName)) {
+            categoryKey = key
+            // 找到对应的categoryId
+            for (const [id, name] of Object.entries(categoryIdMap)) {
+              if (name === key) {
+                categoryId = parseInt(id)
+                break
+              }
+            }
+            console.log('根据硬件信息判断类别:', categoryName, categoryKey, categoryId)
+            break
+          }
+        }
+      }
+
+      // 如果找到了类别，存储硬件信息
+      if (categoryKey) {
+        // 确保硬件对象结构与Assembly.vue中期望的一致
+        selectedHardwares[categoryKey] = {
+          id: hardware.id || hardware.hardware_id,
+          brand: hardware.brand,
+          model: hardware.model,
+          price: hardware.price,
+          categoryId: categoryId,
+          stock: hardware.stock || 0,
+          parameters: hardware.parameters || '',
+          imageUrl: hardware.imageUrl || hardware.image_url || 'https://via.placeholder.com/100'
+        }
+        console.log('存储硬件:', categoryKey, selectedHardwares[categoryKey])
+      }
+    })
+
+    // 存储到localStorage
+    localStorage.setItem('reusedPlanHardwares', JSON.stringify(selectedHardwares))
+    console.log('方案硬件已存储到localStorage:', selectedHardwares)
+
+    // 跳转到装配选配页面
     router.push('/assembly')
   } catch (err) {
     console.error('复用方案失败:', err)
-    alert('复用方案失败，请稍后重试')
+    alert('复用方案失败，请稍后重试: ' + err.message)
   }
 }
 

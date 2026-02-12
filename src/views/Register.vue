@@ -1,636 +1,326 @@
 <template>
-  <div class="user-register">
-    <div class="register-container">
-      <div class="register-header">
-        <div class="register-icon">
-          <component is="Key" class="el-icon"></component>
-        </div>
-        <h1>用户注册</h1>
-        <p>请填写您的注册信息</p>
-      </div>
+  <div class="register">
+    <!-- 导航栏 -->
+    <Header />
 
-      <!-- 步骤指示器 -->
-      <div class="step-indicator">
-        <div v-for="(step, index) in steps" :key="index"
-          :class="['step-item', { 'active': currentStep === index, 'completed': currentStep > index }]">
-          <div class="step-number">{{ index + 1 }}</div>
-          <div class="step-title">{{ step.title }}</div>
+    <div class="container">
+      <!-- 页面标题 -->
+      <h1 class="page-title">用户注册</h1>
+
+      <!-- 错误提示 -->
+      <div v-if="error" class="error-message">
+        <div class="error-content">
+          <i class="el-icon-error"></i>
+          <span>{{ error }}</span>
+          <button class="close-btn" @click="error = ''">&times;</button>
         </div>
       </div>
 
-      <!-- 多步表单 -->
+      <!-- 成功提示 -->
+      <div v-if="success" class="success-message">
+        <div class="success-content">
+          <i class="el-icon-success"></i>
+          <span>{{ success }}</span>
+          <button class="close-btn" @click="success = ''">&times;</button>
+        </div>
+      </div>
+
+      <!-- 注册表单 -->
       <div class="register-form">
-        <el-form :model="registerForm" :rules="rules" ref="registerFormRef" label-position="top">
-          <!-- 步骤 1: 基本信息 -->
-          <div v-if="currentStep === 0" class="form-step">
-            <el-form-item prop="username" label="用户名">
-              <el-input v-model="registerForm.username" placeholder="请输入用户名" :prefix-icon="User"
-                class="form-input"></el-input>
-            </el-form-item>
-            <el-form-item prop="nickname" label="昵称">
-              <el-input v-model="registerForm.nickname" placeholder="请输入昵称" :prefix-icon="Avatar"
-                class="form-input"></el-input>
-            </el-form-item>
+        <form @submit.prevent="register">
+          <div class="form-group">
+            <label>用户名</label>
+            <input type="text" v-model="form.username" placeholder="请输入用户名" required>
           </div>
-
-          <!-- 步骤 2: 联系信息 -->
-          <div v-if="currentStep === 1" class="form-step">
-            <el-form-item prop="phone" label="手机号">
-              <el-input v-model="registerForm.phone" placeholder="请输入手机号" :prefix-icon="Phone"
-                class="form-input"></el-input>
-            </el-form-item>
-            <el-form-item prop="email" label="邮箱">
-              <el-input v-model="registerForm.email" placeholder="请输入邮箱" :prefix-icon="Message"
-                class="form-input"></el-input>
-            </el-form-item>
-            <!-- 隐藏字段，用于验证手机号和邮箱至少填写一个 -->
-            <el-form-item prop="contactInfo" class="hidden-form-item">
-              <input type="hidden" v-model="registerForm.contactInfo">
-            </el-form-item>
+          <div class="form-group">
+            <label>昵称</label>
+            <input type="text" v-model="form.nickname" placeholder="请输入昵称">
           </div>
-
-          <!-- 步骤 3: 密码设置 -->
-          <div v-if="currentStep === 2" class="form-step">
-            <el-form-item prop="password" label="密码">
-              <el-input v-model="registerForm.password" :type="passwordVisible ? 'text' : 'password'"
-                placeholder="请输入密码" :prefix-icon="Lock" class="form-input">
-                <template #suffix>
-                  <span class="password-toggle" @click="togglePasswordVisibility">
-                    <el-icon :size="20">
-                      <component :is="passwordVisible ? View : Hide" />
-                    </el-icon>
-                  </span>
-                </template>
-              </el-input>
-            </el-form-item>
-            <el-form-item prop="confirmPassword" label="确认密码">
-              <el-input v-model="registerForm.confirmPassword" :type="passwordVisible ? 'text' : 'password'"
-                placeholder="请再次输入密码" :prefix-icon="Lock" class="form-input"></el-input>
-            </el-form-item>
+          <div class="form-group">
+            <label>手机号</label>
+            <input type="tel" v-model="form.phone" placeholder="请输入手机号">
           </div>
-
-          <!-- 步骤 4: 完成 -->
-          <div v-if="currentStep === 3" class="form-step form-step-complete">
-            <div class="complete-icon">
-              <el-icon :size="60">
-                <Check />
-              </el-icon>
-            </div>
-            <h2>注册信息已提交</h2>
-            <p>我们已收到您的注册信息，正在为您创建账号...</p>
+          <div class="form-group">
+            <label>邮箱</label>
+            <input type="email" v-model="form.email" placeholder="请输入邮箱">
           </div>
-
-          <!-- 步骤导航按钮 -->
-          <div v-if="currentStep < steps.length - 1" class="step-buttons">
-            <el-button type="default" @click="prevStep" :disabled="currentStep === 0" class="prev-btn">
-              上一步
-            </el-button>
-            <el-button type="primary" @click="nextStep" :loading="loading" class="next-btn">
-              <span v-if="currentStep < steps.length - 2">下一步</span>
-              <span v-else>提交注册</span>
-            </el-button>
+          <div class="form-group">
+            <label>密码</label>
+            <input type="password" v-model="form.password" placeholder="请输入密码" required>
           </div>
-        </el-form>
-      </div>
-
-      <div class="register-footer">
-        <p>© 2026 电脑配置系统</p>
+          <div class="form-group">
+            <label>确认密码</label>
+            <input type="password" v-model="form.confirmPassword" placeholder="请确认密码" required>
+          </div>
+          <div class="form-actions">
+            <button type="submit" class="btn-primary" :disabled="loading">注册</button>
+            <router-link to="/login" class="btn-secondary">已有账号？去登录</router-link>
+          </div>
+        </form>
       </div>
     </div>
+
+    <!-- 底部 -->
+    <Footer />
   </div>
 </template>
 
 <script setup>
 import { ref, reactive } from 'vue'
 import { useRouter } from 'vue-router'
-import { User, Lock, View, Hide, Avatar, Phone, Message, Check } from '@element-plus/icons-vue'
-import { API_BASE_URL } from '../services/ApiService.js'
-import { useUserStore } from '../store/user.js'
+import Header from '../components/Header.vue'
+import Footer from '../components/Footer.vue'
+import ApiService from '../services/ApiService.js'
 
 const router = useRouter()
-const registerFormRef = ref(null)
 const loading = ref(false)
-const passwordVisible = ref(false)
-const currentStep = ref(0)
-const userStore = useUserStore()
+const error = ref('')
+const success = ref('')
 
-const steps = [
-  { title: '基本信息' },
-  { title: '联系信息' },
-  { title: '密码设置' },
-  { title: '注册完成' }
-]
-
-const registerForm = reactive({
+const form = reactive({
   username: '',
   nickname: '',
   phone: '',
   email: '',
-  contactInfo: '',
   password: '',
   confirmPassword: ''
 })
 
-const rules = {
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' },
-    { min: 3, max: 20, message: '用户名长度在 3 到 20 个字符之间', trigger: 'blur' }
-  ],
-  nickname: [
-    { required: true, message: '请输入昵称', trigger: 'blur' },
-    { min: 2, max: 20, message: '昵称长度在 2 到 20 个字符之间', trigger: 'blur' }
-  ],
-  phone: [
-    { required: false, message: '请输入手机号', trigger: 'blur' },
-    { pattern: /^1[3-9]\d{9}$/, message: '请输入正确的手机号', trigger: 'blur' }
-  ],
-  email: [
-    { required: false, message: '请输入邮箱', trigger: 'blur' },
-    { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' }
-  ],
-  // 自定义验证规则：手机号和邮箱至少填写一个
-  contactInfo: [
-    {
-      validator: (rule, value, callback) => {
-        if (!registerForm.phone && !registerForm.email) {
-          callback(new Error('请至少填写手机号或邮箱中的一项'))
-        } else {
-          callback()
-        }
-      },
-      trigger: ['blur', 'change']
-    }
-  ],
-  password: [
-    { required: true, message: '请输入密码', trigger: 'blur' },
-    { min: 6, message: '密码长度至少为 6 个字符', trigger: 'blur' }
-  ],
-  confirmPassword: [
-    { required: true, message: '请确认密码', trigger: 'blur' },
-    {
-      validator: (rule, value, callback) => {
-        if (value !== registerForm.password) {
-          callback(new Error('两次输入的密码不一致'))
-        } else {
-          callback()
-        }
-      },
-      trigger: 'blur'
-    }
-  ]
-}
-
-const togglePasswordVisibility = () => {
-  passwordVisible.value = !passwordVisible.value
-}
-
-// 上一步
-const prevStep = () => {
-  if (currentStep.value > 0) {
-    currentStep.value--
-  }
-}
-
-// 下一步
-const nextStep = () => {
-  if (currentStep.value < steps.length - 1) {
-    // 验证当前步骤的表单
-    const currentStepProps = getCurrentStepProps()
-    if (currentStepProps.length > 0) {
-      // 使用 validate 方法验证整个表单
-      registerFormRef.value.validate((valid) => {
-        if (valid) {
-          // 验证通过，进入下一步
-          if (currentStep.value === steps.length - 2) {
-            // 最后一步，提交注册
-            submitRegister()
-          } else {
-            currentStep.value++
-          }
-        }
-      })
-    } else {
-      // 没有需要验证的字段，直接进入下一步
-      currentStep.value++
-    }
-  }
-}
-
-// 获取当前步骤需要验证的字段
-const getCurrentStepProps = () => {
-  switch (currentStep.value) {
-    case 0:
-      return ['username', 'nickname']
-    case 1:
-      return ['phone', 'email', 'contactInfo']
-    case 2:
-      return ['password', 'confirmPassword']
-    default:
-      return []
-  }
-}
-
-// 提交注册
-const submitRegister = async () => {
-  loading.value = true
+const register = async () => {
   try {
-    // 调用后端注册 API
-    const response = await fetch(`${API_BASE_URL}/register`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        username: registerForm.username,
-        nickname: registerForm.nickname,
-        phone: registerForm.phone,
-        email: registerForm.email,
-        password: registerForm.password
-      })
+    // 验证密码
+    if (form.password !== form.confirmPassword) {
+      error.value = '两次输入的密码不一致'
+      return
+    }
+
+    loading.value = true
+    error.value = ''
+
+    // 调用注册API
+    const response = await ApiService.register({
+      username: form.username,
+      nickname: form.nickname,
+      phone: form.phone,
+      email: form.email,
+      password: form.password
     })
 
-    const data = await response.json()
-
-    if (data.success) {
-      // 注册成功，自动登录
-      const success = await userStore.login(registerForm.username, registerForm.password)
-
-      if (success) {
-        // 进入完成步骤
-        currentStep.value++
-
-        // 2秒后跳转到首页
-        setTimeout(() => {
-          loading.value = false
-          router.push('/')
-        }, 2000)
-      } else {
-        alert('注册成功，但自动登录失败，请手动登录')
-        loading.value = false
-        router.push('/login')
-      }
-    } else {
-      alert(data.message || '注册失败')
-      loading.value = false
-    }
-  } catch (error) {
-    console.error('注册请求失败:', error)
-    alert('网络错误，请稍后重试')
+    success.value = '注册成功！请登录'
+    
+    // 3秒后跳转到登录页
+    setTimeout(() => {
+      router.push('/login')
+    }, 3000)
+  } catch (err) {
+    error.value = err.message || '注册失败，请稍后重试'
+    console.error('注册失败:', err)
+  } finally {
     loading.value = false
   }
 }
 </script>
 
 <style scoped>
-.user-register {
+.register {
   min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #f8f9fa;
+  background-color: #f5f5f5;
 }
 
-.register-container {
-  background-color: #ffffff;
-  border-radius: 12px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  padding: 40px;
-  width: 400px;
-  max-width: 90%;
-  transition: all 0.3s ease;
-}
-
-.register-container:hover {
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-}
-
-.register-header {
-  text-align: center;
-  margin-bottom: 30px;
-}
-
-.register-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 60px;
-  height: 60px;
-  background-color: #409eff;
-  color: #fff;
-  border-radius: 50%;
-  margin-bottom: 20px;
-}
-
-.register-icon .el-icon {
-  font-size: 30px;
-}
-
-.register-header h1 {
-  font-size: 24px;
-  font-weight: 700;
-  color: #303133;
-  margin-bottom: 8px;
-}
-
-.register-header p {
-  font-size: 14px;
-  color: #909399;
-  margin: 0;
-}
-
-/* 步骤指示器 */
-.step-indicator {
-  display: flex;
-  justify-content: space-between;
-  margin-bottom: 30px;
-  padding: 0 10px;
-}
-
-.step-item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  flex: 1;
-  position: relative;
-}
-
-.step-number {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background-color: #e9ecef;
-  color: #6c757d;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-  margin-bottom: 8px;
-  transition: all 0.3s ease;
-  position: relative;
-  z-index: 2;
-}
-
-.step-title {
-  font-size: 12px;
-  color: #6c757d;
-  transition: all 0.3s ease;
-  text-align: center;
-}
-
-.step-item.active .step-number {
-  background-color: #409eff;
-  color: #fff;
-  box-shadow: 0 0 0 4px rgba(64, 158, 255, 0.2);
-}
-
-.step-item.active .step-title {
-  color: #409eff;
-  font-weight: 600;
-}
-
-.step-item.completed .step-number {
-  background-color: #67c23a;
-  color: #fff;
-}
-
-.step-item.completed .step-title {
-  color: #67c23a;
-}
-
-/* 连接线条 */
-.step-item:not(:last-child)::after {
-  content: '';
-  position: absolute;
-  top: 16px;
-  left: 50%;
-  right: -50%;
-  height: 2px;
-  background-color: #e9ecef;
-  z-index: 1;
-  transition: all 0.3s ease;
-}
-
-.step-item.completed::after {
-  background-color: #67c23a;
-}
-
-.step-item.active:not(:last-child)::after {
-  background-color: #409eff;
-}
-
-/* 表单步骤 */
-.form-step {
-  animation: fadeIn 0.3s ease-in-out;
-}
-
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.form-step-complete {
-  text-align: center;
+.container {
+  max-width: 800px;
+  margin: 0 auto;
   padding: 40px 20px;
 }
 
-.complete-icon {
-  color: #67c23a;
+.page-title {
+  font-size: 32px;
+  color: #333;
+  margin-bottom: 40px;
+  text-align: center;
+}
+
+/* 错误提示 */
+.error-message {
+  background-color: #fff2f0;
+  border: 1px solid #ffccc7;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 30px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.error-content {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.error-content i {
+  color: #ff4d4f;
+  font-size: 20px;
+}
+
+.error-content span {
+  flex: 1;
+  color: #ff4d4f;
+  font-size: 14px;
+}
+
+/* 成功提示 */
+.success-message {
+  background-color: #f0f9eb;
+  border: 1px solid #b7eb8f;
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 30px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+}
+
+.success-content {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.success-content i {
+  color: #52c41a;
+  font-size: 20px;
+}
+
+.success-content span {
+  flex: 1;
+  color: #52c41a;
+  font-size: 14px;
+}
+
+/* 关闭按钮 */
+.close-btn {
+  background: none;
+  border: none;
+  font-size: 20px;
+  cursor: pointer;
+  color: #999;
+  padding: 0;
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  transition: all 0.3s ease;
+}
+
+.close-btn:hover {
+  background-color: rgba(0, 0, 0, 0.1);
+  color: #333;
+}
+
+/* 注册表单 */
+.register-form {
+  background-color: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+  padding: 40px;
+}
+
+.form-group {
   margin-bottom: 20px;
 }
 
-.form-step-complete h2 {
-  font-size: 20px;
-  font-weight: 600;
-  color: #303133;
-  margin-bottom: 10px;
-}
-
-.form-step-complete p {
+.form-group label {
+  display: block;
+  margin-bottom: 8px;
   font-size: 14px;
-  color: #909399;
-  margin: 0;
+  font-weight: 500;
+  color: #333;
 }
 
-/* 步骤导航按钮 */
-.step-buttons {
+.form-group input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 14px;
+  transition: border-color 0.3s ease;
+}
+
+.form-group input:focus {
+  outline: none;
+  border-color: #f00;
+  box-shadow: 0 0 0 2px rgba(255, 0, 0, 0.1);
+}
+
+.form-actions {
   display: flex;
-  justify-content: space-between;
-  margin-top: 30px;
-  gap: 10px;
+  gap: 20px;
+  margin-top: 40px;
 }
 
-.prev-btn,
-.next-btn {
+/* 按钮样式 */
+.btn-primary {
   flex: 1;
   padding: 12px;
-  font-size: 14px;
-  font-weight: 600;
-  border-radius: 8px;
+  background-color: #f00;
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
   transition: all 0.3s ease;
 }
 
-.next-btn {
-  background-color: #409eff;
-  border: none;
-  color: #fff;
+.btn-primary:hover:not(:disabled) {
+  background-color: #d00;
+  transform: translateY(-2px);
 }
 
-.next-btn:hover {
-  background-color: #66b1ff;
-}
-
-.next-btn:active {
-  background-color: #3a8ee6;
-}
-
-.prev-btn {
-  background-color: #f8f9fa;
-  border: 1px solid #dee2e6;
-  color: #495057;
-}
-
-.prev-btn:hover {
-  background-color: #e9ecef;
-  border-color: #adb5bd;
-}
-
-.prev-btn:disabled {
-  opacity: 0.6;
+.btn-primary:disabled {
+  background-color: #ccc;
   cursor: not-allowed;
 }
 
-.prev-btn:disabled:hover {
-  background-color: #f8f9fa;
-  border-color: #dee2e6;
-}
-
-/* 隐藏表单字段 */
-.hidden-form-item {
-  display: none;
-}
-
-/* 表单输入 */
-.form-input {
-  border-radius: 8px;
+.btn-secondary {
+  flex: 1;
+  padding: 12px;
+  background-color: #f0f0f0;
+  color: #333;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  font-size: 16px;
+  text-align: center;
+  text-decoration: none;
   transition: all 0.3s ease;
 }
 
-.form-input:hover {
-  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
-}
-
-.form-input.is-focus .el-input__wrapper {
-  box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.3);
-}
-
-.password-toggle {
-  cursor: pointer;
-  color: #909399;
-  transition: color 0.3s ease;
-  padding: 8px;
-  border-radius: 4px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.password-toggle:hover {
-  color: #409eff;
-}
-
-.register-footer {
-  text-align: center;
-  margin-top: 30px;
-  font-size: 12px;
-  color: #909399;
+.btn-secondary:hover {
+  background-color: #e0e0e0;
+  border-color: #ccc;
 }
 
 /* 响应式设计 */
 @media (max-width: 768px) {
-  .step-indicator {
-    padding: 0 5px;
+  .container {
+    padding: 20px 15px;
   }
 
-  .step-number {
-    width: 28px;
-    height: 28px;
-    font-size: 12px;
+  .page-title {
+    font-size: 24px;
+    margin-bottom: 30px;
   }
 
-  .step-title {
-    font-size: 10px;
+  .register-form {
+    padding: 20px;
   }
 
-  .step-item:not(:last-child)::after {
-    top: 14px;
-  }
-
-  .step-buttons {
+  .form-actions {
     flex-direction: column;
   }
 
-  .prev-btn,
-  .next-btn {
-    padding: 10px;
-    font-size: 14px;
-  }
-}
-
-@media (max-width: 480px) {
-  .register-container {
-    padding: 30px 20px;
-  }
-
-  .register-header h1 {
-    font-size: 20px;
-  }
-
-  .register-header p {
-    font-size: 12px;
-  }
-
-  .step-indicator {
-    padding: 0;
-  }
-
-  .step-number {
-    width: 24px;
-    height: 24px;
-    font-size: 10px;
-  }
-
-  .step-title {
-    font-size: 9px;
-  }
-
-  .step-item:not(:last-child)::after {
-    top: 12px;
-  }
-
-  .form-step-complete {
-    padding: 30px 10px;
-  }
-
-  .form-step-complete h2 {
-    font-size: 18px;
-  }
-
-  .form-step-complete p {
-    font-size: 12px;
-  }
-
-  .prev-btn,
-  .next-btn {
-    padding: 10px;
-    font-size: 12px;
+  .btn-primary,
+  .btn-secondary {
+    width: 100%;
   }
 }
 </style>

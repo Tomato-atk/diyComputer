@@ -47,13 +47,59 @@
           <el-table-column prop="status" label="状态" width="120"></el-table-column>
           <el-table-column label="操作" width="120">
             <template #default="scope">
-              <el-button size="small" type="primary">查看</el-button>
+              <el-button size="small" type="primary" @click="() => {
+                console.log('按钮点击事件触发，订单信息:', scope.row);
+                alert('按钮点击事件已触发，正在执行viewOrder函数...');
+                viewOrder(scope.row);
+              }">查看</el-button>
             </template>
           </el-table-column>
         </el-table>
       </div>
     </div>
   </div>
+
+  <!-- 订单详情对话框 -->
+  <el-dialog v-model="orderDetailVisible" title="订单详情" width="700px">
+    <div v-if="selectedOrder" class="order-detail">
+      <div class="detail-section">
+        <h4>订单信息</h4>
+        <div class="detail-item">
+          <span class="detail-label">订单ID:</span>
+          <span class="detail-value">{{ selectedOrder.id }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">用户ID:</span>
+          <span class="detail-value">{{ selectedOrder.userId }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">总价:</span>
+          <span class="detail-value">¥{{ selectedOrder.totalPrice }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">下单时间:</span>
+          <span class="detail-value">{{ formatDateTime(selectedOrder.orderTime) }}</span>
+        </div>
+        <div class="detail-item">
+          <span class="detail-label">状态:</span>
+          <span class="detail-value">{{ selectedOrder.status }}</span>
+        </div>
+      </div>
+      <div class="detail-section">
+        <h4>硬件配置</h4>
+        <div v-loading="loadingHardware" class="hardware-list">
+          <div v-if="selectedOrder.hardwares && selectedOrder.hardwares.length > 0">
+            <div v-for="(item, index) in selectedOrder.hardwares" :key="index" class="hardware-item">
+              <span class="hardware-name">{{ item.brand }} {{ item.model }}</span>
+              <span class="hardware-quantity">x{{ item.quantity }}</span>
+              <span class="hardware-price">¥{{ item.price }}</span>
+            </div>
+          </div>
+          <div v-else class="no-hardware">暂无硬件信息</div>
+        </div>
+      </div>
+    </div>
+  </el-dialog>
 </template>
 
 <script setup>
@@ -88,6 +134,11 @@ const orderStatusChart = ref(null)
 let orderTrendChartInstance = null
 let orderStatusChartInstance = null
 
+// 订单详情相关状态
+const orderDetailVisible = ref(false)
+const selectedOrder = ref(null)
+const loadingHardware = ref(false)
+
 // 格式化日期时间
 const formatDateTime = (dateTime) => {
   if (!dateTime) return ''
@@ -104,19 +155,23 @@ const formatDateTime = (dateTime) => {
 // 从API获取仪表盘数据
 const fetchDashboardData = async () => {
   try {
+    console.log('开始获取仪表盘数据...')
     // 从API获取统计数据
     const statsData = await ApiService.getStats()
+    console.log('获取到的统计数据:', statsData)
 
     // 更新统计数据
     if (statsData) {
+      console.log('更新统计数据...')
       stats.value = {
         users: statsData.userCount || 0,
         hardwares: statsData.hardwareCount || 0,
         orders: statsData.orderCount || 0,
-        revenue: 0, // 暂时设为0，后续可以从API获取
+        revenue: parseFloat(statsData.revenue) || 0,
         orderTrend: statsData.orderTrend || [],
         orderStatus: statsData.orderStatus || []
       }
+      console.log('更新后的统计数据:', stats.value)
 
       // 初始化图表
       setTimeout(() => {
@@ -127,6 +182,7 @@ const fetchDashboardData = async () => {
 
     // 从API获取最近订单
     const ordersData = await ApiService.getOrders()
+    console.log('获取到的订单数据:', ordersData)
 
     // 更新最近订单数据
     if (ordersData) {
@@ -277,6 +333,133 @@ onMounted(() => {
   fetchDashboardData()
 })
 
+// 查看订单详情
+const viewOrder = async (order) => {
+  console.log('=== 开始执行viewOrder函数 ===');
+  console.log('点击了查看按钮，订单信息:', order);
+
+  // 验证order参数
+  if (!order) {
+    console.error('错误: order参数为空');
+    console.error('错误: 订单信息为空');
+    return;
+  }
+
+  console.log('订单ID:', order.id);
+
+  // 设置选中的订单
+  selectedOrder.value = order;
+  console.log('selectedOrder.value:', selectedOrder.value);
+
+  // 先显示对话框
+  orderDetailVisible.value = true;
+  console.log('orderDetailVisible.value:', orderDetailVisible.value);
+  console.log('对话框应该已经显示');
+
+  // 开始加载硬件信息
+  loadingHardware.value = true;
+  console.log('loadingHardware.value:', loadingHardware.value);
+
+  try {
+    console.log('开始获取订单硬件信息，订单ID:', order.id);
+
+    // 验证ApiService是否存在
+    if (!ApiService) {
+      throw new Error('ApiService未定义');
+    }
+
+    // 验证getOrderHardware方法是否存在
+    if (!ApiService.getOrderHardware) {
+      throw new Error('ApiService.getOrderHardware方法未定义');
+    }
+
+    // 检查本地存储中的认证信息
+    const adminUserStr = localStorage.getItem('adminUser');
+    console.log('本地存储中的adminUser:', adminUserStr);
+
+    if (!adminUserStr) {
+      throw new Error('未登录或登录信息已过期');
+    }
+
+    try {
+      const adminUser = JSON.parse(adminUserStr);
+      console.log('解析后的adminUser:', adminUser);
+      console.log('是否有token:', !!adminUser.token);
+    } catch (error) {
+      console.error('解析adminUser失败:', error);
+    }
+
+    // 调用API获取硬件信息
+    console.log('调用ApiService.getOrderHardware方法');
+
+    // 直接使用fetch API测试
+    console.log('直接使用fetch API测试...');
+    const API_BASE_URL = '/api/admin';
+    const url = `${API_BASE_URL}/orders/${order.id}/hardware`;
+    console.log('测试URL:', url);
+
+    // 构建请求头
+    const headers = {
+      'Content-Type': 'application/json'
+    };
+
+    // 添加认证token
+    if (adminUserStr) {
+      try {
+        const adminUser = JSON.parse(adminUserStr);
+        if (adminUser.token) {
+          headers.Authorization = `Bearer ${adminUser.token}`;
+          console.log('已添加认证token');
+        }
+      } catch (error) {
+        console.error('解析adminUser失败:', error);
+      }
+    }
+
+    // 发送请求
+    console.log('发送测试请求...');
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: headers
+    });
+
+    console.log('测试请求响应状态:', response.status);
+    console.log('测试请求响应状态文本:', response.statusText);
+
+    if (!response.ok) {
+      throw new Error(`HTTP错误! 状态: ${response.status}`);
+    }
+
+    // 解析响应数据
+    const testData = await response.json();
+    console.log('测试请求获取到的数据:', testData);
+
+    // 更新硬件信息
+    selectedOrder.value.hardwares = testData.data || [];
+    console.log('selectedOrder.value.hardwares:', selectedOrder.value.hardwares);
+    console.log('硬件信息加载完成');
+
+  } catch (err) {
+    console.error('=== 获取订单硬件信息失败 ===');
+    console.error('错误类型:', err.name);
+    console.error('错误消息:', err.message);
+    console.error('错误堆栈:', err.stack);
+
+    // 显示错误提示
+    console.error('获取订单硬件信息失败: ' + err.message);
+
+    // 设置空的硬件信息
+    selectedOrder.value.hardwares = [];
+    console.log('已设置空的硬件信息');
+
+  } finally {
+    // 无论成功失败，都停止加载
+    loadingHardware.value = false;
+    console.log('loadingHardware.value:', loadingHardware.value);
+    console.log('=== viewOrder函数执行完成 ===');
+  }
+}
+
 // 组件卸载时销毁图表实例
 onUnmounted(() => {
   if (orderTrendChartInstance) {
@@ -360,5 +543,78 @@ onUnmounted(() => {
   .charts-section {
     grid-template-columns: 1fr;
   }
+}
+
+/* 订单详情样式 */
+.order-detail {
+  padding: 10px 0;
+}
+
+.detail-section {
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.detail-section h4 {
+  margin-bottom: 10px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.detail-item {
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+}
+
+.detail-label {
+  width: 100px;
+  font-weight: 500;
+  color: #666;
+}
+
+.detail-value {
+  flex: 1;
+  color: #333;
+}
+
+.hardware-list {
+  margin-top: 10px;
+}
+
+.hardware-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.hardware-name {
+  flex: 1;
+  font-size: 14px;
+}
+
+.hardware-quantity {
+  width: 60px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.hardware-price {
+  width: 100px;
+  text-align: right;
+  font-size: 14px;
+  font-weight: 500;
+  color: #409eff;
+}
+
+.no-hardware {
+  text-align: center;
+  padding: 20px;
+  color: #999;
+  font-size: 14px;
 }
 </style>

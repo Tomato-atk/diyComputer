@@ -5,14 +5,26 @@ const routes = [
   {
     path: '/',
     name: 'Home',
-    component: () => import('../views/Home.vue'),
+    component: () => import('../views/Home/index.vue'),
     meta: { title: '电脑DIY装配选配系统' }
   },
   {
     path: '/assembly',
     name: 'Assembly',
-    component: () => import('../views/Assembly.vue'),
+    component: () => import('../views/Assembly/index.vue'),
     meta: { title: '装配选配' }
+  },
+  {
+    path: '/plans',
+    name: 'Plans',
+    component: () => import('../views/Assembly/index.vue'),
+    meta: { title: '方案列表' }
+  },
+  {
+    path: '/configs',
+    name: 'Configs',
+    component: () => import('../views/Assembly/index.vue'),
+    meta: { title: '配置列表' }
   },
   {
     path: '/hardware/:id',
@@ -43,6 +55,18 @@ const routes = [
     name: 'ForgotPassword',
     component: () => import('../views/ForgotPassword.vue'),
     meta: { title: '忘记密码', requiresAuth: false }
+  },
+  {
+    path: '/profile',
+    name: 'Profile',
+    component: () => import('../views/Profile.vue'),
+    meta: { title: '个人中心' }
+  },
+  {
+    path: '/order/:id',
+    name: 'OrderDetail',
+    component: () => import('../views/OrderDetail.vue'),
+    meta: { title: '订单详情' }
   }
 ]
 
@@ -57,11 +81,11 @@ router.beforeEach((to, from, next) => {
   if (to.meta.title) {
     document.title = to.meta.title
   }
-  
+
   // 初始化用户状态
   const userStore = useUserStore()
   userStore.init()
-  
+
   next()
 })
 
