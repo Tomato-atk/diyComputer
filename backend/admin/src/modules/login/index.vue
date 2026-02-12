@@ -14,24 +14,15 @@
             <p>专业的电脑DIY装配选配系统</p>
           </div>
           <div class="feature-list">
-            <div class="feature-item">
-              <el-icon :size="20">
+            <div class="feature-item"><el-icon>
                 <Flag />
-              </el-icon>
-              <span>专业的硬件管理</span>
-            </div>
-            <div class="feature-item">
-              <el-icon :size="20">
+              </el-icon><span>硬件管理</span></div>
+            <div class="feature-item"><el-icon>
                 <ShoppingBag />
-              </el-icon>
-              <span>智能的订单管理</span>
-            </div>
-            <div class="feature-item">
-              <el-icon :size="20">
+              </el-icon><span>订单管理</span></div>
+            <div class="feature-item"><el-icon>
                 <DataAnalysis />
-              </el-icon>
-              <span>全面的数据分析</span>
-            </div>
+              </el-icon><span>数据分析</span></div>
           </div>
         </div>
       </div>
@@ -44,23 +35,20 @@
             <p>请输入您的管理员账号和密码</p>
           </div>
 
-          <div class="login-form">
-            <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-position="top">
-              <el-form-item prop="username" label="用户名">
-                <el-input v-model="loginForm.username" placeholder="请输入管理员用户名" :prefix-icon="User" class="form-input"
-                  @keyup.enter="login"></el-input>
-              </el-form-item>
-              <el-form-item prop="password" label="密码">
-                <el-input v-model="loginForm.password" type="password" placeholder="请输入管理员密码" :prefix-icon="Lock"
-                  class="form-input" @keyup.enter="login"></el-input>
-              </el-form-item>
-              <el-form-item>
-                <el-button type="primary" @click="login" :loading="loading" class="login-btn">
-                  {{ loading ? '登录中...' : '登录' }}
-                </el-button>
-              </el-form-item>
-            </el-form>
-          </div>
+          <el-form :model="loginForm" :rules="rules" ref="loginFormRef" label-position="top" @submit.prevent>
+            <el-form-item prop="username" label="用户名">
+              <el-input v-model="loginForm.username" placeholder="管理员账号" :prefix-icon="User" clearable autofocus />
+            </el-form-item>
+            <el-form-item prop="password" label="密码">
+              <el-input v-model="loginForm.password" type="password" placeholder="管理员密码" :prefix-icon="Lock"
+                show-password @keyup.enter="handleLogin" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" @click="handleLogin" :loading="loading" class="login-btn">
+                {{ loading ? '正在验证身份...' : '立即登录' }}
+              </el-button>
+            </el-form-item>
+          </el-form>
 
           <div class="login-footer">
             <p>© 2026 电脑配置系统 管理员后台</p>
@@ -74,6 +62,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { ElNotification } from 'element-plus' // 使用更高级的 Notification
 import { User, Lock, Monitor, Flag, ShoppingBag, DataAnalysis } from '@element-plus/icons-vue'
 import ApiService from '../../services/ApiService.js'
 
@@ -87,44 +76,44 @@ const loginForm = ref({
 })
 
 const rules = {
-  username: [
-    { required: true, message: '请输入用户名', trigger: 'blur' }
-  ],
-  password: [
-    { required: true, message: '请输入密码', trigger: 'blur' }
-  ]
+  username: [{ required: true, message: '请输入管理员账号', trigger: 'blur' }],
+  password: [{ required: true, message: '请输入管理员密码', trigger: 'blur' }]
 }
 
-const login = async () => {
+const handleLogin = async () => {
   if (!loginFormRef.value) return
 
-  loginFormRef.value.validate(async (valid) => {
-    if (valid) {
-      loading.value = true
-      try {
-        // 调用后端API进行登录验证
-        const response = await ApiService.adminLogin(loginForm.value.username, loginForm.value.password)
+  try {
+    await loginFormRef.value.validate()
+    loading.value = true
 
-        if (response.success) {
-          // 登录成功，保存登录状态
-          const adminUser = {
-            ...response.user,
-            token: response.token
-          }
-          localStorage.setItem('adminUser', JSON.stringify(adminUser))
-          // 跳转到仪表盘
-          router.push('/dashboard')
-        } else {
-          alert(response.message || '用户名或密码错误')
-        }
-      } catch (error) {
-        console.error('登录失败:', error)
-        alert('登录失败，请稍后重试')
-      } finally {
-        loading.value = false
-      }
+    // 调用重构后的 Service
+    const data = await ApiService.adminLogin(loginForm.value.username, loginForm.value.password)
+
+    // 存储 Token 和用户信息
+    ApiService.saveAdminUser(data)
+
+    // 登录成功的视觉反馈
+    ElNotification({
+      title: '登录成功',
+      message: `欢迎回来, ${data.username}`,
+      type: 'success',
+      duration: 2000
+    })
+
+    router.push('/dashboard')
+  } catch (error) {
+    // 接口抛出的错误会自动包含在 error.message 中
+    if (error.message) {
+      ElNotification({
+        title: '登录失败',
+        message: error.message,
+        type: 'error'
+      })
     }
-  })
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -134,19 +123,17 @@ const login = async () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #f8f9fa;
+  background-color: #f0f2f5;
 }
 
 .login-wrapper {
   display: flex;
-  width: 900px;
-  max-width: 95%;
-  height: 600px;
-  background-color: #ffffff;
-  border-radius: 16px;
-  box-shadow: 0 15px 40px rgba(0, 0, 0, 0.15);
+  width: 1000px;
+  height: 550px;
+  background: #fff;
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.1);
   overflow: hidden;
-  transition: all 0.3s ease;
 }
 
 /* 左侧图片区域 */
@@ -217,10 +204,10 @@ const login = async () => {
 /* 右侧登录表单区域 */
 .login-right {
   flex: 1;
+  padding: 60px;
   display: flex;
-  align-items: center;
+  flex-direction: column;
   justify-content: center;
-  padding: 40px;
 }
 
 .login-container {
@@ -267,14 +254,9 @@ const login = async () => {
 
 .login-btn {
   width: 100%;
-  padding: 12px;
+  height: 44px;
   font-size: 16px;
-  font-weight: 600;
-  border-radius: 8px;
-  background-color: #409eff;
-  border: none;
-  color: #fff;
-  transition: all 0.3s ease;
+  margin-top: 10px;
 }
 
 .login-btn:hover {
@@ -297,17 +279,13 @@ const login = async () => {
 
 /* 响应式设计 */
 @media (max-width: 1200px) {
-  .login-wrapper {
-    flex-direction: column;
-    height: auto;
-  }
-
   .login-left {
-    padding: 40px 20px;
+    display: none;
   }
 
-  .login-right {
-    padding: 40px 20px;
+  .login-wrapper {
+    width: 400px;
+    height: auto;
   }
 }
 </style>

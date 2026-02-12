@@ -3,190 +3,85 @@ const API_BASE_URL = 'http://localhost:3001/api/admin'
 
 class ApiService {
   // 基础请求方法
-  async request(url, options = {}) {
-    try {
-      // 构建请求头
+  async request(path, options = {}) {
+      const url = `${API_BASE_URL}${path}`
       const headers = {
         'Content-Type': 'application/json',
         ...options.headers
       }
 
-      // 如果有 token，添加认证头
-      const adminUserStr = localStorage.getItem('adminUser')
-      if (adminUserStr) {
-        try {
-          const adminUser = JSON.parse(adminUserStr)
-          if (adminUser.token) {
-            headers.Authorization = `Bearer ${adminUser.token}`
-          }
-        } catch (error) {
-          console.error('解析adminUser失败:', error)
+      // 自动注入 Token
+      const adminUser = this.getAdminUser()
+      if (adminUser?.token) {
+        headers.Authorization = `Bearer ${adminUser.token}`
+      }
+
+      try {
+        const response = await fetch(url, { ...options, headers })
+        const result = await response.json()
+
+        // 处理后端返回的规范格式
+        if (result.status === 'success') {
+          return result.data
         }
+
+        // 处理身份过期或权限不足
+        if (response.status === 401 || response.status === 403) {
+          this.clearAdminUser()
+          window.location.href = '/admin/login' // 或触发全局状态管理跳转
+        }
+
+        throw new Error(result.message || '请求失败')
+      } catch (error) {
+        console.error(`API Error [${options.method || 'GET'} ${path}]:`, error.message)
+        throw error
       }
-
-      const response = await fetch(url, {
-        headers,
-        ...options
-      })
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`)
-      }
-
-      const data = await response.json()
-      return data
-    } catch (error) {
-      console.error('API请求失败:', error)
-      throw error
     }
-  }
 
-  // 获取硬件分类
-  async getCategories() {
-    const url = `${API_BASE_URL}/categories`
-    return this.request(url)
-  }
+  // 快捷动词封装
+    get(path) { return this.request(path, { method: 'GET' }) }
+    post(path, body) { return this.request(path, { method: 'POST', body: JSON.stringify(body) }) }
+    put(path, body) { return this.request(path, { method: 'PUT', body: JSON.stringify(body) }) }
+    delete(path) { return this.request(path, { method: 'DELETE' }) }
 
-  // 获取硬件列表
-  async getHardwares() {
-    const url = `${API_BASE_URL}/hardware`
-    return this.request(url)
-  }
+    // --- 业务接口 (极其精简) ---
 
-  // 获取硬件详情
-  async getHardwareById(id) {
-    const url = `${API_BASE_URL}/hardware/${id}`
-    return this.request(url)
-  }
+    // 管理员登录
+    adminLogin(username, password) { return this.post('/login', { username, password }) }
 
-  // 获取方案列表
-  async getPlans() {
-    const url = `${API_BASE_URL}/plans`
-    return this.request(url)
-  }
+    // 统计数据
+    getStats() { return this.get('/stats') }
 
-  // 获取方案详情
-  async getPlanById(id) {
-    const url = `${API_BASE_URL}/plans/${id}`
-    return this.request(url)
-  }
+    // 用户管理
+    getUsers() { return this.get('/users') }
+    getUserById(id) { return this.get(`/users/${id}`) }
+    updateUserStatus(id, status) { return this.put(`/users/${id}/status`, { status }) }
 
-  // 获取统计数据
-  async getStats() {
-    const url = `${API_BASE_URL}/stats`
-    return this.request(url)
-  }
+    // 硬件管理
+    getHardwares() { return this.get('/hardware') }
+    getHardwareById(id) { return this.get(`/hardware/${id}`) }
+    saveHardware(data) { return this.post('/hardware', data) }
+    updateHardware(id, data) { return this.put(`/hardware/${id}`, data) }
+    deleteHardware(id) { return this.delete(`/hardware/${id}`) }
+    getCategories() { return this.get('/categories') }
 
-  // 获取订单列表
-  async getOrders() {
-    const url = `${API_BASE_URL}/orders`
-    return this.request(url)
-  }
+    // 订单管理
+    getOrders() { return this.get('/orders') }
+    getOrderById(id) { return this.get(`/orders/${id}`) }
+    updateOrderStatus(id, statusId) { return this.put(`/orders/${id}/status`, { status_id: statusId }) }
 
-  // 获取订单硬件信息
-  async getOrderHardware(orderId) {
-    const url = `${API_BASE_URL}/orders/${orderId}/hardware`
-    return this.request(url)
-  }
+    // --- 存储管理逻辑 ---
 
-  // 获取用户列表
-  async getUsers() {
-    const url = `${API_BASE_URL}/users`
-    return this.request(url)
-  }
-
-  // 获取用户详情
-  async getUserById(id) {
-    const url = `${API_BASE_URL}/users/${id}`
-    return this.request(url)
-  }
-
-  // 切换用户状态
-  async toggleUserStatus(id, status) {
-    const url = `${API_BASE_URL}/users/${id}`
-    return this.request(url, {
-      method: 'PUT',
-      body: JSON.stringify({ status })
-    })
-  }
-
-  // 管理员登录
-  async adminLogin(username, password) {
-    const url = `${API_BASE_URL}/login`
-    return this.request(url, {
-      method: 'POST',
-      body: JSON.stringify({ username, password })
-    })
-  }
-
-  // 添加硬件
-  async saveHardware(hardwareData) {
-    const url = `${API_BASE_URL}/hardware`
-    return this.request(url, {
-      method: 'POST',
-      body: JSON.stringify(hardwareData)
-    })
-  }
-
-  // 更新硬件
-  async updateHardware(id, hardwareData) {
-    const url = `${API_BASE_URL}/hardware/${id}`
-    return this.request(url, {
-      method: 'PUT',
-      body: JSON.stringify(hardwareData)
-    })
-  }
-
-  // 删除硬件
-  async deleteHardware(id) {
-    const url = `${API_BASE_URL}/hardware/${id}`
-    return this.request(url, {
-      method: 'DELETE'
-    })
-  }
-
-  // 更新订单状态
-  async updateOrderStatus(id, statusId) {
-    const url = `${API_BASE_URL}/orders/${id}/status`
-    return this.request(url, {
-      method: 'PUT',
-      body: JSON.stringify({ status_id: statusId })
-    })
-  }
-
-  // 管理员用户管理方法
-  getAdminUser() {
-    try {
-      const adminUserStr = localStorage.getItem('adminUser')
-      if (adminUserStr) {
-        return JSON.parse(adminUserStr)
-      }
-      return null
-    } catch (error) {
-      console.error('从本地存储获取管理员信息失败:', error)
-      return null
+    getAdminUser() {
+      try {
+        const val = localStorage.getItem('adminUser')
+        return val ? JSON.parse(val) : null
+      } catch { return null }
     }
-  }
 
-  saveAdminUser(adminUser) {
-    try {
-      localStorage.setItem('adminUser', JSON.stringify(adminUser))
-    } catch (error) {
-      console.error('保存管理员信息到本地存储失败:', error)
-    }
+    saveAdminUser(user) { localStorage.setItem('adminUser', JSON.stringify(user)) }
+    clearAdminUser() { localStorage.removeItem('adminUser') }
+    isAdminLoggedIn() { return !!this.getAdminUser() }
   }
-
-  clearAdminUser() {
-    try {
-      localStorage.removeItem('adminUser')
-    } catch (error) {
-      console.error('清除管理员信息失败:', error)
-    }
-  }
-
-  isAdminLoggedIn() {
-    return localStorage.getItem('adminUser') !== null
-  }
-}
 
 export default new ApiService()

@@ -1,127 +1,116 @@
 <template>
   <div class="admin-hardware">
-    <!-- 侧边栏组件 -->
     <Sidebar />
 
-    <!-- 主内容区 -->
     <div class="main-content">
-      <!-- 顶部导航 -->
       <TopNav title="硬件管理" />
 
       <!-- 搜索和筛选 -->
       <div class="search-filter">
-        <el-input v-model="searchQuery" placeholder="搜索硬件型号或品牌" class="search-input" clearable />
-        <el-select v-model="categoryFilter" placeholder="筛选分类" class="filter-select">
-          <el-option label="全部" value=""></el-option>
-          <el-option v-for="category in categories" :key="category.id || category.name" :label="category.name"
-            :value="category.id || ''"></el-option>
+        <el-input v-model="searchQuery" placeholder="搜索型号或品牌" class="search-input" clearable :prefix-icon="Search" />
+        <el-select v-model="categoryFilter" placeholder="筛选分类" class="filter-select" clearable>
+          <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
         </el-select>
-        <el-select v-model="statusFilter" placeholder="筛选状态" class="filter-select">
-          <el-option label="全部" value=""></el-option>
-          <el-option label="上架" value="online"></el-option>
-          <el-option label="下架" value="offline"></el-option>
+        <el-select v-model="statusFilter" placeholder="状态" class="filter-select" clearable>
+          <el-option label="上架" value="online" />
+          <el-option label="下架" value="offline" />
         </el-select>
-        <el-button type="primary" @click="addHardware">添加硬件</el-button>
-      </div>
-
-      <!-- 错误信息显示 -->
-      <div v-if="error" class="error-message">
-        <el-alert :title="error" type="error" show-icon :closable="false">
-          <template #default>
-            <el-button type="primary" size="small" @click="fetchHardwares">重试</el-button>
-            <el-button size="small" @click="error = ''">关闭</el-button>
-          </template>
-        </el-alert>
+        <el-button type="primary" @click="openAddDialog">添加硬件</el-button>
+        <el-button @click="fetchHardwares" :loading="loading">刷新</el-button>
       </div>
 
       <!-- 硬件列表 -->
-      <div class="hardware-table" v-if="!error">
-        <el-table v-if="!loading && paginatedHardwares.length > 0" v-loading="loading" :data="paginatedHardwares"
-          style="width: 100%">
-          <el-table-column prop="id" label="硬件ID" width="80"></el-table-column>
-          <el-table-column prop="model" label="型号"></el-table-column>
-          <el-table-column prop="brand" label="品牌" width="100"></el-table-column>
-          <el-table-column prop="categoryId" label="分类" width="100">
-            <template #default="scope">
-              {{ getCategoryName(scope.row.categoryId) }}
-            </template>
+      <div class="hardware-table">
+        <el-table v-loading="loading" :data="paginatedHardwares" style="width: 100%" border>
+          <el-table-column prop="id" label="ID" width="70" />
+          <el-table-column prop="model" label="型号" show-overflow-tooltip />
+          <el-table-column prop="brand" label="品牌" width="120" />
+          <el-table-column label="分类" width="100">
+            <template #default="{ row }">{{ getCategoryName(row.categoryId) }}</template>
           </el-table-column>
-          <el-table-column prop="price" label="价格" width="100">
-            <template #default="scope">
-              ¥{{ scope.row.price }}
-            </template>
+          <el-table-column label="价格" width="110">
+            <template #default="{ row }">¥{{ row.price }}</template>
           </el-table-column>
-          <el-table-column prop="stock" label="库存" width="100"></el-table-column>
-          <el-table-column prop="status" label="状态" width="100">
-            <template #default="scope">
-              <el-tag :type="scope.row.status === 'online' ? 'success' : 'danger'">
-                {{ scope.row.status === 'online' ? '上架' : '下架' }}
+          <el-table-column prop="stock" label="库存" width="90" />
+          <el-table-column label="状态" width="100">
+            <template #default="{ row }">
+              <el-tag :type="row.status === 'online' ? 'success' : 'danger'">
+                {{ row.status === 'online' ? '上架' : '下架' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="250">
-            <template #default="scope">
-              <el-button size="small" @click="editHardware(scope.row)">编辑</el-button>
-              <el-button size="small" :type="scope.row.status === 'online' ? 'danger' : 'success'"
-                @click="toggleHardwareStatus(scope.row)">
-                {{ scope.row.status === 'online' ? '下架' : '上架' }}
+          <el-table-column label="操作" width="220" fixed="right">
+            <template #default="{ row }">
+              <el-button size="small" @click="openEditDialog(row)">编辑</el-button>
+              <el-button size="small" :type="row.status === 'online' ? 'warning' : 'success'"
+                @click="toggleStatus(row)">
+                {{ row.status === 'online' ? '下架' : '上架' }}
               </el-button>
-              <el-button size="small" type="danger" @click="deleteHardware(scope.row)">删除</el-button>
+              <el-button size="small" type="danger" @click="handleDelete(row)">删除</el-button>
             </template>
           </el-table-column>
         </el-table>
-        <!-- 没有硬件时的提示 -->
-        <div v-else-if="!loading && paginatedHardwares.length === 0" class="no-hardwares">
-          <el-empty description="暂无硬件数据" />
-        </div>
+
+        <el-empty v-if="!loading && paginatedHardwares.length === 0" description="暂无符合条件的硬件" />
       </div>
 
       <!-- 分页 -->
-      <div class="pagination">
-        <el-pagination layout="total, sizes, prev, pager, next, jumper" :total="filteredHardwares.length"
-          :page-size="pageSize" :current-page="currentPage" @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"></el-pagination>
-      </div>
+      <el-pagination class="pagination" layout="total, prev, pager, next" :total="filteredHardwares.length"
+        v-model:current-page="currentPage" :page-size="pageSize" />
 
-      <!-- 硬件编辑对话框 -->
-      <el-dialog v-model="hardwareDialogVisible" :title="editingHardware ? '编辑硬件' : '添加硬件'" width="600px">
-        <el-form :model="hardwareForm" :rules="rules" ref="hardwareFormRef" label-width="100px">
-          <el-form-item label="分类" prop="categoryId">
-            <el-select v-model="hardwareForm.categoryId" placeholder="请选择分类">
-              <el-option v-for="category in categories" :key="category.id || category.name" :label="category.name"
-                :value="category.id || ''"></el-option>
-            </el-select>
-          </el-form-item>
-          <el-form-item label="品牌" prop="brand">
-            <el-input v-model="hardwareForm.brand" placeholder="请输入品牌"></el-input>
-          </el-form-item>
+      <!-- 硬件编辑/添加对话框 -->
+      <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑硬件信息' : '添加新硬件'" width="550px" destroy-on-close>
+        <el-form :model="hardwareForm" :rules="rules" ref="formRef" label-width="80px">
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="分类" prop="categoryId">
+                <el-select v-model="hardwareForm.categoryId" placeholder="选择分类" style="width: 100%">
+                  <el-option v-for="c in categories" :key="c.id" :label="c.name" :value="c.id" />
+                </el-select>
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="品牌" prop="brand">
+                <el-input v-model="hardwareForm.brand" placeholder="如: Intel" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+
           <el-form-item label="型号" prop="model">
-            <el-input v-model="hardwareForm.model" placeholder="请输入型号"></el-input>
+            <el-input v-model="hardwareForm.model" placeholder="具体型号" />
           </el-form-item>
-          <el-form-item label="价格" prop="price">
-            <el-input v-model.number="hardwareForm.price" type="number" placeholder="请输入价格"></el-input>
-          </el-form-item>
-          <el-form-item label="库存" prop="stock">
-            <el-input v-model.number="hardwareForm.stock" type="number" placeholder="请输入库存"></el-input>
-          </el-form-item>
+
+          <el-row :gutter="20">
+            <el-col :span="12">
+              <el-form-item label="价格" prop="price">
+                <el-input-number v-model="hardwareForm.price" :min="0" :precision="2" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+            <el-col :span="12">
+              <el-form-item label="库存" prop="stock">
+                <el-input-number v-model="hardwareForm.stock" :min="0" :precision="0" style="width: 100%" />
+              </el-form-item>
+            </el-col>
+          </el-row>
+
           <el-form-item label="参数" prop="parameters">
-            <el-input v-model="hardwareForm.parameters" type="textarea" placeholder="请输入参数"></el-input>
+            <el-input v-model="hardwareForm.parameters" type="textarea" :rows="3" placeholder="硬件详细规格参数" />
           </el-form-item>
-          <el-form-item label="图片URL" prop="imageUrl">
-            <el-input v-model="hardwareForm.imageUrl" placeholder="请输入图片URL"></el-input>
+
+          <el-form-item label="图片URL">
+            <el-input v-model="hardwareForm.imageUrl" placeholder="图片链接地址" />
           </el-form-item>
-          <el-form-item label="状态" prop="status">
+
+          <el-form-item label="状态">
             <el-radio-group v-model="hardwareForm.status">
-              <el-radio value="online">上架</el-radio>
-              <el-radio value="offline">下架</el-radio>
+              <el-radio-button label="online">上架</el-radio-button>
+              <el-radio-button label="offline">下架</el-radio-button>
             </el-radio-group>
           </el-form-item>
         </el-form>
         <template #footer>
-          <span class="dialog-footer">
-            <el-button @click="hardwareDialogVisible = false">取消</el-button>
-            <el-button type="primary" @click="saveHardware">保存</el-button>
-          </span>
+          <el-button @click="dialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="submitForm" :loading="submitting">保存</el-button>
         </template>
       </el-dialog>
     </div>
@@ -130,61 +119,27 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { Search } from '@element-plus/icons-vue'
 import Sidebar from '../../components/Sidebar.vue'
 import TopNav from '../../components/common/TopNav.vue'
 import ApiService from '../../services/ApiService.js'
 
-// 硬件分类数据（从API获取）
+// 数据状态
 const categories = ref([])
-
-// 硬件数据（从API获取）
 const hardwares = ref([])
-
-// 加载状态
 const loading = ref(false)
-const error = ref('')
+const submitting = ref(false)
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const formRef = ref(null)
 
-// 从API获取硬件分类数据
-const fetchCategories = async () => {
-  try {
-    const data = await ApiService.getCategories()
-
-    // 确保数据是数组格式并进行字段映射
-    const rawCategories = Array.isArray(data) ? data : (data.data || [])
-    categories.value = rawCategories.map(category => ({
-      id: category.category_id || category.id,
-      name: category.category_name || category.name,
-      description: category.description
-    }))
-  } catch (err) {
-    error.value = '获取硬件分类数据失败: ' + err.message
-  }
-}
-
-// 从API获取硬件数据
-const fetchHardwares = async () => {
-  loading.value = true
-  error.value = ''
-  try {
-    const data = await ApiService.getHardwares()
-    // 确保数据是数组格式
-    hardwares.value = Array.isArray(data) ? data : (data.data || [])
-  } catch (err) {
-    error.value = '获取硬件数据失败: ' + err.message
-    hardwares.value = []
-  } finally {
-    loading.value = false
-  }
-}
-
+// 筛选与分页
 const searchQuery = ref('')
 const categoryFilter = ref('')
 const statusFilter = ref('')
 const currentPage = ref(1)
-const pageSize = ref(10)
-const hardwareDialogVisible = ref(false)
-const editingHardware = ref(null)
-const hardwareFormRef = ref(null)
+const pageSize = 10
 
 const hardwareForm = ref({
   categoryId: '',
@@ -198,241 +153,158 @@ const hardwareForm = ref({
 })
 
 const rules = {
-  categoryId: [{ required: true, message: '请选择分类', trigger: 'blur' }],
+  categoryId: [{ required: true, message: '请选择分类', trigger: 'change' }],
   brand: [{ required: true, message: '请输入品牌', trigger: 'blur' }],
   model: [{ required: true, message: '请输入型号', trigger: 'blur' }],
-  price: [{ required: true, message: '请输入价格', trigger: 'blur' }],
-  stock: [{ required: true, message: '请输入库存', trigger: 'blur' }]
+  price: [{ required: true, message: '请输入价格', trigger: 'blur' }]
 }
 
-// 筛选硬件
-const filteredHardwares = computed(() => {
-  let result = hardwares.value
-
-  // 按搜索关键词筛选
-  if (searchQuery.value) {
-    const query = searchQuery.value.toLowerCase()
-    result = result.filter(hardware =>
-      hardware.model.toLowerCase().includes(query) ||
-      hardware.brand.toLowerCase().includes(query)
-    )
-  }
-
-  // 按分类筛选
-  if (categoryFilter.value) {
-    result = result.filter(hardware => hardware.categoryId === parseInt(categoryFilter.value))
-  }
-
-  // 按状态筛选
-  if (statusFilter.value) {
-    result = result.filter(hardware => hardware.status === statusFilter.value)
-  }
-
-  return result
-})
-
-// 分页后的数据
-const paginatedHardwares = computed(() => {
-  const startIndex = (currentPage.value - 1) * pageSize.value
-  const endIndex = startIndex + pageSize.value
-  return filteredHardwares.value.slice(startIndex, endIndex)
-})
-
-// 获取分类名称
-const getCategoryName = (categoryId) => {
-  const category = categories.value.find(c => c.id === categoryId)
-  return category ? category.name : '未知'
-}
-
-// 添加硬件
-const addHardware = () => {
-  editingHardware.value = null
-  hardwareForm.value = {
-    categoryId: '',
-    brand: '',
-    model: '',
-    price: 0,
-    stock: 0,
-    parameters: '',
-    imageUrl: '',
-    status: 'online'
-  }
-  hardwareDialogVisible.value = true
-}
-
-// 编辑硬件
-const editHardware = (hardware) => {
-  editingHardware.value = hardware
-  hardwareForm.value = {
-    categoryId: hardware.categoryId,
-    brand: hardware.brand,
-    model: hardware.model,
-    price: hardware.price,
-    stock: hardware.stock,
-    parameters: hardware.parameters || '',
-    imageUrl: hardware.imageUrl || '',
-    status: hardware.status
-  }
-  hardwareDialogVisible.value = true
-}
-
-// 保存硬件
-const saveHardware = async () => {
-  if (hardwareFormRef.value) {
-    hardwareFormRef.value.validate(async (valid) => {
-      if (valid) {
-        try {
-          if (editingHardware.value) {
-            // 编辑现有硬件
-            await ApiService.updateHardware(editingHardware.value.id, hardwareForm.value)
-            // 更新本地数据
-            Object.assign(editingHardware.value, hardwareForm.value)
-            alert('硬件编辑成功！')
-          } else {
-            // 添加新硬件
-            const newHardware = {
-              ...hardwareForm.value
-            }
-            const result = await ApiService.saveHardware(newHardware)
-            // 更新本地数据
-            if (result && result.data) {
-              hardwares.value.push(result.data)
-            } else {
-              // 如果后端没有返回完整数据，使用前端数据
-              newHardware.id = hardwares.value.length + 1
-              hardwares.value.push(newHardware)
-            }
-            alert('硬件添加成功！')
-          }
-          hardwareDialogVisible.value = false
-        } catch (err) {
-          console.error('保存硬件失败:', err)
-          alert('保存硬件失败: ' + err.message)
-        }
-      }
-    })
-  }
-}
-
-// 切换硬件状态
-const toggleHardwareStatus = async (hardware) => {
+// 初始化加载
+const init = async () => {
+  loading.value = true
   try {
-    // 准备更新的数据
-    const newStatus = hardware.status === 'online' ? 'offline' : 'online'
-    const updatedHardwareData = {
-      ...hardware,
-      status: newStatus
-    }
-
-    // 调用API更新硬件状态
-    await ApiService.updateHardware(hardware.id, updatedHardwareData)
-
-    // 更新本地数据
-    hardware.status = newStatus
-    alert(`硬件 ${hardware.model} 已${newStatus === 'online' ? '上架' : '下架'}`)
+    const [catData, hwData] = await Promise.all([
+      ApiService.getCategories(),
+      ApiService.getHardwares()
+    ])
+    categories.value = catData
+    hardwares.value = hwData
   } catch (err) {
-    console.error('更新硬件状态失败:', err)
-    alert('更新硬件状态失败: ' + err.message)
+    ElMessage.error('加载数据失败: ' + err.message)
+  } finally {
+    loading.value = false
   }
 }
 
-// 删除硬件
-const deleteHardware = async (hardware) => {
-  if (confirm(`确定要删除硬件 ${hardware.model} 吗？`)) {
-    try {
-      // 调用API删除硬件
-      await ApiService.deleteHardware(hardware.id)
-
-      // 更新本地数据
-      const index = hardwares.value.findIndex(h => h.id === hardware.id)
-      if (index !== -1) {
-        hardwares.value.splice(index, 1)
-      }
-      alert('硬件删除成功！')
-    } catch (err) {
-      console.error('删除硬件失败:', err)
-      alert('删除硬件失败: ' + err.message)
-    }
+const fetchHardwares = async () => {
+  loading.value = true
+  try {
+    hardwares.value = await ApiService.getHardwares()
+  } catch (err) {
+    ElMessage.error(err.message)
+  } finally {
+    loading.value = false
   }
 }
 
-// 分页处理
-const handleSizeChange = (size) => {
-  pageSize.value = size
-}
-
-const handleCurrentChange = (current) => {
-  currentPage.value = current
-}
-
-// 页面加载时获取数据
-onMounted(() => {
-  fetchCategories()
-  fetchHardwares()
+// 逻辑计算
+const filteredHardwares = computed(() => {
+  return hardwares.value.filter(h => {
+    const matchSearch = !searchQuery.value ||
+      h.model.toLowerCase().includes(searchQuery.value.toLowerCase()) ||
+      h.brand.toLowerCase().includes(searchQuery.value.toLowerCase())
+    const matchCat = !categoryFilter.value || h.categoryId === categoryFilter.value
+    const matchStatus = !statusFilter.value || h.status === statusFilter.value
+    return matchSearch && matchCat && matchStatus
+  })
 })
+
+const paginatedHardwares = computed(() => {
+  const start = (currentPage.value - 1) * pageSize
+  return filteredHardwares.value.slice(start, start + pageSize)
+})
+
+const getCategoryName = (id) => categories.value.find(c => c.id === id)?.name || '未知'
+
+// 对话框逻辑
+const openAddDialog = () => {
+  isEdit.value = false
+  hardwareForm.value = { categoryId: '', brand: '', model: '', price: 0, stock: 0, parameters: '', imageUrl: '', status: 'online' }
+  dialogVisible.value = true
+}
+
+const openEditDialog = (row) => {
+  isEdit.value = true
+  hardwareForm.value = { ...row }
+  dialogVisible.value = true
+}
+
+// 保存逻辑
+const submitForm = async () => {
+  if (!formRef.value) return
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return
+    submitting.value = true
+    try {
+      if (isEdit.value) {
+        await ApiService.updateHardware(hardwareForm.value.id, hardwareForm.value)
+        ElMessage.success('更新成功')
+      } else {
+        await ApiService.saveHardware(hardwareForm.value)
+        ElMessage.success('添加成功')
+      }
+      dialogVisible.value = false
+      fetchHardwares()
+    } catch (err) {
+      ElMessage.error(err.message)
+    } finally {
+      submitting.value = false
+    }
+  })
+}
+
+// 状态切换与删除
+const toggleStatus = async (row) => {
+  const newStatus = row.status === 'online' ? 'offline' : 'online'
+  try {
+    await ApiService.updateHardware(row.id, { ...row, status: newStatus })
+    row.status = newStatus
+    ElMessage.success(`硬件已${newStatus === 'online' ? '上架' : '下架'}`)
+  } catch (err) {
+    ElMessage.error(err.message)
+  }
+}
+
+const handleDelete = async (row) => {
+  try {
+    await ElMessageBox.confirm(`确定要彻底删除硬件 "${row.brand} ${row.model}" 吗？`, '删除警告', { type: 'error' })
+    await ApiService.deleteHardware(row.id)
+    ElMessage.success('删除成功')
+    fetchHardwares()
+  } catch (err) {
+    if (err !== 'cancel') ElMessage.error(err.message)
+  }
+}
+
+onMounted(init)
 </script>
 
 <style scoped>
 .admin-hardware {
   display: flex;
   min-height: 100vh;
-  background-color: #f5f5f5;
+  background: #f5f7fa;
 }
 
-/* 主内容区 */
 .main-content {
   flex: 1;
   margin-left: 250px;
-  padding: 20px;
+  padding: 24px;
 }
 
-/* 搜索和筛选 */
 .search-filter {
   display: flex;
-  gap: 20px;
+  gap: 12px;
   margin-bottom: 20px;
-  align-items: center;
 }
 
 .search-input {
-  width: 300px;
+  width: 260px;
 }
 
 .filter-select {
-  width: 150px;
+  width: 130px;
 }
 
-/* 硬件列表 */
 .hardware-table {
-  background-color: #fff;
+  background: #fff;
+  padding: 15px;
   border-radius: 8px;
-  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-  overflow: hidden;
-  margin-bottom: 20px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05);
 }
 
-/* 分页 */
 .pagination {
-  display: flex;
-  justify-content: flex-end;
   margin-top: 20px;
-}
-
-/* 错误信息样式 */
-.error-message {
-  margin-bottom: 20px;
-}
-
-/* 响应式设计 */
-@media (max-width: 1200px) {
-  .search-filter {
-    flex-wrap: wrap;
-  }
-
-  .search-input,
-  .filter-select {
-    flex: 1;
-    min-width: 200px;
-  }
+  justify-content: flex-end;
 }
 </style>
