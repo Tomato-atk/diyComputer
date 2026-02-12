@@ -5,31 +5,33 @@
 export const USER_API = {
   REGISTER: '/user/register',
   LOGIN: '/user/login',
-  SEND_VERIFICATION_CODE: '/user/send-verification-code',
-  VERIFY_VERIFICATION_CODE: '/user/verify-verification-code',
-  RESET_PASSWORD: '/user/reset-password'
+  INFO: '/user/info',
+  SEND_CODE: '/user/send-code',
+  VERIFY_CODE: '/user/verify-code',
+  RESET_PASSWORD: '/user/reset-password',
+  ADDRESS: '/user/address',
+  ADDRESS_DEFAULT: (id) => `/user/address/${id}/default`,
+  ADDRESS_BY_ID: (id) => `/user/address/${id}`,
+  FAVORITES: '/user/favorites',
+  FAVORITES_BY_ID: (id) => `/user/favorites/${id}`
 };
 
 // 管理员相关API
 export const ADMIN_API = {
   LOGIN: '/admin/login',
   USERS: '/admin/users',
-  USER_BY_ID: (id) => `/admin/users/${id}`,
+  USER_STATUS: (id) => `/admin/users/${id}/status`,
   HARDWARE: '/admin/hardware',
   HARDWARE_BY_ID: (id) => `/admin/hardware/${id}`,
-  CATEGORIES: '/admin/categories',
-  PLANS: '/admin/plans',
-  PLANS_BY_ID: (id) => `/admin/plans/${id}`,
   ORDERS: '/admin/orders',
   ORDER_BY_ID: (id) => `/admin/orders/${id}`,
-  ORDER_HARDWARE: (id) => `/admin/orders/${id}/hardware`,
   UPDATE_ORDER_STATUS: (id) => `/admin/orders/${id}/status`,
   STATS: '/admin/stats'
 };
 
 // 公开API
 export const PUBLIC_API = {
-  TEST: '/test',
+  API_ENDPOINTS: '/api-endpoints',
   HARDWARE: '/hardware',
   HARDWARE_BY_ID: (id) => `/hardware/${id}`,
   CATEGORIES: '/categories',
@@ -37,7 +39,7 @@ export const PUBLIC_API = {
   PLANS_BY_ID: (id) => `/plans/${id}`
 };
 
-// 订单相关API
+// 订单相关API (用户侧)
 export const ORDER_API = {
   ORDERS: '/user/orders',
   ORDER_BY_ID: (id) => `/user/orders/${id}`
